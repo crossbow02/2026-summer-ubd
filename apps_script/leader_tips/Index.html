@@ -19,6 +19,9 @@ textarea.big { min-height:190px; }
 .wheel { width:100%; height:100%; border-radius:50%; border:8px solid #17523d; position:relative; overflow:hidden; background:conic-gradient(from -22.5deg,#f3b63f 0 45deg,#fff 0 90deg,#cfe6da 0 135deg,#fff 0 180deg,#f3b63f 0 225deg,#fff 0 270deg,#cfe6da 0 315deg,#fff 0); }
 .wheel span { position:absolute; inset:0; text-align:center; padding-top:9%; font-weight:700; font-size:15px; }
 .pointer { position:absolute; top:-14px; left:50%; transform:translateX(-50%); z-index:2; border:15px solid transparent; border-top:26px solid var(--danger); border-bottom:0; }
+.event { background:#fff6df; border:3px solid #f3b63f; border-radius:18px; padding:20px 18px; animation:pop .6s .5s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes pop { from { opacity:0; transform:scale(.6); } }
+@media (prefers-reduced-motion:reduce) { .event { animation:none; } }
 .prize { background:#fff; border:3px solid #f3b63f; border-radius:18px; padding:24px 18px; }
 .prize h1 { font-size:34px; margin-bottom:6px; }
 </style>
@@ -54,7 +57,7 @@ function intro() {
   var name = h('input', { type: 'text', id: 'name', maxlength: BOOT.limit.name, autocomplete: 'name', placeholder: '예) 홍길동', value: st.name });
   var anon = h('input', { type: 'checkbox', checked: st.anon, onchange: showAnon });
   var nameBox = h('div', {}, h('label', { class: 'f', for: 'name' }, '작성하시는 분 이름'), name);
-  var anonNote = h('p', { class: 'small', role: 'status', style: 'background:var(--soft);border-radius:10px;padding:10px 12px' }, '무기명으로 제출하면 누가 썼는지 남지 않습니다. 대신 제출한 뒤에는 답변을 고칠 수 없' + (BOOT.lottery ? '고, 상품 룰렛에도 참여할 수 없습니다.' : '습니다.'));
+  var anonNote = h('p', { class: 'small', role: 'status', style: 'background:var(--soft);border-radius:10px;padding:10px 12px' }, '무기명으로 제출하면 누가 썼는지 남지 않습니다. 대신 제출한 뒤에는 답변을 고칠 수 없습니다.');
   function showAnon() { nameBox.hidden = anon.checked; anonNote.hidden = !anon.checked; }
   showAnon();
   var again = st.sent || QS.some(answered);
@@ -68,7 +71,6 @@ function intro() {
       h('h1', {}, BOOT.title), h('p', { class: 'pre' }, BOOT.intro),
       h('div', { class: 'stack', style: 'margin-top:28px' }, nameBox, h('label', { class: 'chk' }, anon, h('span', {}, '이름 없이 쓰기 (무기명)')), anonNote),
       h('p', { class: 'small muted' }, '질문은 ' + QS.length + '개이고, ' + (QS.some(function (q) { return q.required; }) ? '‘필수’ 표시가 없는 질문은 건너뛰셔도 됩니다.' : '쓰고 싶은 것만 답하셔도 됩니다.') + ' 구역원의 이름이나 개인 사정은 빼고 적어 주세요.'),
-      BOOT.lottery && !st.spun && h('p', { class: 'small' }, h('b', {}, '🎁 상품 룰렛 '), '이름을 적고 모든 질문에 답하시면 제출한 뒤 한 번 돌릴 수 있어요.'),
       again && h('p', { class: 'small' }, h('span', { class: 'pill' }, st.sent ? '이미 제출하셨어요. 고쳐서 다시 제출하실 수 있습니다.' : '쓰시던 답변이 남아 있어요. 이어서 쓰실 수 있습니다.')),
       again && h('button', { class: 'btn link sm', type: 'button', onclick: function () {
         if (!confirm('이 휴대폰에 남은 답변을 비우고 새로 쓸까요?' + (st.sent ? '\n이미 제출한 답변은 그대로 남습니다.' : ''))) return;
@@ -154,8 +156,7 @@ function review() {
   } }, '제출하기');
   fill(app, h('div', { class: 'wrap page' }, h('div', { class: 'body', style: 'padding-top:26px' },
     h('h2', {}, n ? (st.anon ? '' : st.name + '님, ') + '이대로 보낼까요?' : '아직 적은 답변이 없어요'), h('p', { class: 'small muted', style: 'margin-bottom:14px' }, QS.length + '개 중 ' + n + '개에 답하셨어요.'),
-    st.anon && h('p', { class: 'small', style: 'background:var(--soft);border-radius:10px;padding:10px 12px;margin-bottom:14px' }, h('b', {}, '무기명으로 제출합니다. '), '제출한 뒤에는 고칠 수 없으니 한 번 더 확인해 주세요.' + (BOOT.lottery ? ' 상품 룰렛에는 참여할 수 없습니다.' : '')),
-    BOOT.lottery && !st.anon && !st.spun && n > 0 && n < QS.length && h('p', { class: 'small', style: 'background:var(--soft);border-radius:10px;padding:10px 12px;margin-bottom:14px' }, '🎁 남은 ' + (QS.length - n) + '개까지 모두 답하시면 상품 룰렛을 돌릴 수 있어요.'),
+    st.anon && h('p', { class: 'small', style: 'background:var(--soft);border-radius:10px;padding:10px 12px;margin-bottom:14px' }, h('b', {}, '무기명으로 제출합니다. '), '제출한 뒤에는 고칠 수 없으니 한 번 더 확인해 주세요.'),
     QS.map(function (q, i) {
       var a = st.answers[q.id];
       return h('div', { class: 'review' }, h('div', { class: 'row', style: 'align-items:flex-start' }, h('div', { class: 'grow small muted' }, (i + 1) + '. ' + q.title, must(q)), h('button', { class: 'btn link sm', type: 'button', style: 'margin-top:-8px', 'aria-label': (i + 1) + '번 고치기', onclick: function () { go(i); } }, answered(q) ? '고치기' : '쓰기')),
@@ -166,11 +167,10 @@ function review() {
 function done(anon) {
   var edit = h('button', { class: 'btn', type: 'button', onclick: function () { go(QS.length); } }, '답변 고치기'), missing = QS.filter(function (q) { return !answered(q); }).length, game = null;
   if (!anon && st.spun) game = h('button', { class: 'btn main', type: 'button', onclick: roulette }, '룰렛 결과 다시 보기');
-  else if (!anon && BOOT.lottery && missing) game = h('div', { class: 'card stack' }, h('p', {}, '🎁 모든 질문에 답하시면 상품 룰렛을 돌릴 수 있어요. ' + missing + '개가 남았습니다.'),
-    h('button', { class: 'btn main', type: 'button', onclick: function () { go(QS.findIndex(function (q) { return !answered(q); })); } }, '남은 질문 답하기'));
-  else if (!anon && BOOT.lottery) game = h('div', { class: 'card stack' }, h('p', {}, h('b', {}, '🎁 상품 룰렛에 도전해 보세요!')), h('p', { class: 'small muted' }, '한 분이 한 번만 돌릴 수 있어요.'),
-    h('button', { class: 'btn main', type: 'button', style: 'width:100%', onclick: roulette }, '룰렛 돌리러 가기'));
-  fill(app, h('div', { class: 'wrap stack', style: 'padding-top:16vh;text-align:center' }, h('h1', {}, '잘 받았습니다. 감사합니다!'), h('p', { class: 'muted' }, '나눠 주신 이야기는 내년 구역장님들께 큰 힘이 될 거예요.'),
+  else if (!anon && BOOT.lottery) game = h('div', { class: 'event stack' }, h('p', { class: 'small', style: 'font-weight:700' }, '서프라이즈~ 🎉'), h('h2', { style: 'font-size:27px' }, '스페셜 이벤트!!'),
+    h('p', {}, missing ? '남은 질문 ' + missing + '개까지 모두 답하시면 상품이 걸린 룰렛을 돌릴 수 있어요!' : '정성껏 답해 주신 분께 드리는 깜짝 선물! 상품이 걸린 룰렛에 도전해 보세요.'), h('p', { class: 'small muted' }, '한 분이 한 번만 돌릴 수 있어요.'),
+    h('button', { class: 'btn main', type: 'button', style: 'width:100%', onclick: missing ? function () { go(QS.findIndex(function (q) { return !answered(q); })); } : roulette }, missing ? '남은 질문 답하기' : '룰렛 돌리러 가기'));
+  fill(app, h('div', { class: 'wrap stack', style: 'padding-top:12vh;text-align:center' }, h('h1', {}, '잘 받았습니다. 감사합니다!'), h('p', { class: 'muted' }, '나눠 주신 이야기는 내년 구역장님들께 큰 힘이 될 거예요.'),
     game && h('div', { style: 'margin:24px 0' }, game),
     anon ? h('p', { class: 'small muted' }, '무기명으로 제출되어 답변을 고칠 수 없습니다.') : h('div', {}, edit)));
   window.scrollTo(0, 0);
