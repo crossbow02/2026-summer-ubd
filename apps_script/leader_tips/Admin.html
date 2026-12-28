@@ -50,7 +50,7 @@ function lotteryCard(s) {
   }
   var won = D.spins.filter(function (x) { return x.win; }).length;
   return h('div', { class: 'card stack', style: 'margin-top:28px' }, h('h3', {}, '상품 룰렛'),
-    check('룰렛 열기', '이름을 적고 모든 질문에 답한 분만 한 번 돌릴 수 있습니다.', s, 'lotteryOn'),
+    check('룰렛 열기', '이름을 적고 제출한 분은 바로 한 번 돌릴 수 있습니다. 건너뛴 질문이 있어도 됩니다.', s, 'lotteryOn'),
     h('div', { class: 'row' }, field('lotteryWinners', '당첨 인원', 'number'), field('lotteryExpected', '예상 도전 인원', 'number')),
     h('p', { class: 'small muted' }, '예상 인원이 모두 돌리면 당첨 인원이 정확히 채워집니다. 도전하는 분이 더 적을 것 같으면 예상 인원을 줄여 주세요. 당첨이 다 나오면 룰렛은 닫힙니다.'),
     field('lotteryPrize', '상품 이름 (선택)', 'text', '예) 커피 쿠폰'), field('lotteryGuide', '당첨 안내', 'text'),

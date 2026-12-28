@@ -109,7 +109,7 @@ function submitResponse(payload) {
 // ------------------------------------------------------------------ 룰렛
 
 /**
- * 이름을 적고 모든 질문에 답한 분만 한 번 돌릴 수 있다. 결과는 여기서 정하고 시트에 남긴다.
+ * 이름을 적고 제출한 분만 한 번 돌릴 수 있다. 건너뛴 질문이 있어도 된다. 결과는 여기서 정하고 시트에 남긴다.
  * 같은 응답ID로 다시 부르면 처음 결과를 그대로 돌려준다(연결이 끊겨도 결과가 바뀌지 않는다).
  */
 function spinRoulette(id) {
@@ -123,9 +123,6 @@ function spinRoulette(id) {
     if (!answers.length) throw new Error('답변을 먼저 제출해 주세요.');
     var name = answers[0].name;
     if (nameKey_(name) === ANONYMOUS) throw new Error('무기명으로 제출하신 분은 룰렛에 참여할 수 없습니다.');
-    var done = {};
-    answers.forEach(function (a) { done[a.qid] = true; });
-    if (questions_().some(function (q) { return q.active && !done[q.id]; })) throw new Error('모든 질문에 답하신 분만 룰렛을 돌릴 수 있습니다.');
     if (spins.some(function (x) { return nameKey_(x.name) === nameKey_(name); })) throw new Error(name + '님은 이미 룰렛에 참여하셨습니다. 한 분이 한 번만 돌릴 수 있어요.');
     var left = winnersLeft_(s, spins);
     if (left <= 0) return { closed: true };
