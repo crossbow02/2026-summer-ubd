@@ -28,7 +28,7 @@ const ctx = vm.createContext({ console, encodeURIComponent,
       get html() { return fs.readFileSync(path.join(__dirname, n + '.html'), 'utf8').replace(/<\?!= *(.*?) *\?>/g, (_, e) => e === 'boot' ? t.boot : ctx.include_(e.match(/'(\w+)'/)[1])).replace('<head>', '<head>' + out.meta + SHIM); } }; return out; } }) }
 });
 const SHIM = `<script>window.google={script:{get run(){var ok,no,p=new Proxy({},{get:function(_,f){if(f==='withSuccessHandler')return function(x){ok=x;return p};if(f==='withFailureHandler')return function(x){no=x;return p};return function(){fetch('/rpc/'+f,{method:'POST',body:JSON.stringify([].slice.call(arguments))}).then(function(r){return r.json()}).then(function(r){'error' in r?no(new Error(r.error)):ok(r.value)},no)}}});return p}}};</script>`;
-vm.runInContext(fs.readFileSync(path.join(__dirname, 'Code.gs'), 'utf8'), ctx);
+['Local.gs', 'Code.gs'].map(f => path.join(__dirname, f)).filter(f => fs.existsSync(f)).forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx));
 Object.assign(props, { ADMIN_SALT: 's', ADMIN_HASH: ctx.hash_('spreview') });
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');

@@ -14,6 +14,8 @@ var QUESTION_SHEET = '질문';
 var ANSWER_SHEET = '답변';
 var QUESTION_HEADERS = ['질문ID', '질문', '도움말', '유형', '태그', '표시', '필수'];
 var ANSWER_HEADERS = ['응답ID', '이름', '질문ID', '질문', '답변', '데이터(수정 금지)', '제출일시'];
+var SPIN_SHEET = '룰렛';
+var SPIN_HEADERS = ['응답ID', '이름', '결과', '확인번호', '일시'];
 var LIMIT = { name: 20, text: 3000, places: 10, placeName: 80, address: 150, note: 300, tags: 20, tag: 20, questions: 40, title: 200, help: 300 };
 var ANONYMOUS = '무기명';
 var SESSION_SECONDS = 21600;
@@ -21,7 +23,9 @@ var SESSION_SECONDS = 21600;
 var DEFAULT_SETTINGS = {
   title: '구역장 섬김 나눔',
   intro: '한 해 동안 구역을 섬겨 주셔서 감사합니다.\n나눠 주신 경험은 정리해서 내년 구역장님들께 전해 드리려고 합니다.',
-  open: true, shareOn: false, shareNames: true, shareKey: ''
+  open: true, shareOn: false, shareNames: true, shareKey: '',
+  // 룰렛: lotteryExpected명이 도전할 때까지 lotteryWinners명이 모두 나오도록 확률을 맞춘다
+  lotteryOn: true, lotteryWinners: 3, lotteryExpected: 12, lotteryPrize: '', lotteryGuide: '이 화면을 캡처해서 담당자에게 보내 주세요.'
 };
 
 var DEFAULT_QUESTIONS = [
@@ -49,7 +53,7 @@ function doGet(e) {
     file = 'Results'; title += ' · 결과'; boot = { key: String(p.k || '') };
   } else {
     boot = {
-      title: settings.title, intro: settings.intro, open: settings.open, limit: LIMIT,
+      title: settings.title, intro: settings.intro, open: settings.open, limit: LIMIT, lottery: lotteryOpen_(settings, spins_()),
       questions: questions_().filter(function (q) { return q.active; })
     };
   }
@@ -102,6 +106,56 @@ function submitResponse(payload) {
   return { ok: true, count: rows.length };
 }
 
+// ------------------------------------------------------------------ 룰렛
+
+/**
+ * 이름을 적고 모든 질문에 답한 분만 한 번 돌릴 수 있다. 결과는 여기서 정하고 시트에 남긴다.
+ * 같은 응답ID로 다시 부르면 처음 결과를 그대로 돌려준다(연결이 끊겨도 결과가 바뀌지 않는다).
+ */
+function spinRoulette(id) {
+  id = String(id || '');
+  return withLock_(function () {
+    var s = settings_(), spins = spins_();
+    var mine = spins.filter(function (x) { return x.id === id; })[0];
+    if (mine) return spinResult_(mine, s, true);
+    if (!s.lotteryOn) throw new Error('지금은 룰렛을 돌릴 수 없습니다.');
+    var answers = answers_().filter(function (a) { return a.id === id; });
+    if (!answers.length) throw new Error('답변을 먼저 제출해 주세요.');
+    var name = answers[0].name;
+    if (nameKey_(name) === ANONYMOUS) throw new Error('무기명으로 제출하신 분은 룰렛에 참여할 수 없습니다.');
+    var done = {};
+    answers.forEach(function (a) { done[a.qid] = true; });
+    if (questions_().some(function (q) { return q.active && !done[q.id]; })) throw new Error('모든 질문에 답하신 분만 룰렛을 돌릴 수 있습니다.');
+    if (spins.some(function (x) { return nameKey_(x.name) === nameKey_(name); })) throw new Error(name + '님은 이미 룰렛에 참여하셨습니다. 한 분이 한 번만 돌릴 수 있어요.');
+    var left = winnersLeft_(s, spins);
+    if (left <= 0) return { closed: true };
+    // 남은 당첨 수 ÷ 남은 예상 인원. 예상 인원 안에서는 순서와 상관없이 확률이 같고, 당첨은 정한 수를 넘지 않는다
+    var win = Math.random() < left / Math.max(left, s.lotteryExpected - spins.length);
+    var spin = { id: id, name: name, win: win, code: win ? newKey_().slice(0, 6).toUpperCase() : '', at: now_() };
+    var sh = ensureSheet_(SPIN_SHEET, SPIN_HEADERS), row = sh.getLastRow() + 1;
+    ensureRows_(sh, row);
+    sh.getRange(row, 1, 1, SPIN_HEADERS.length).setValues([[id, name, win ? '당첨' : '꽝', spin.code, spin.at].map(text_)]);
+    return spinResult_(spin, s, false);
+  });
+}
+
+function spinResult_(x, s, again) {
+  return { win: x.win, name: x.name, code: x.code, at: x.at, again: again, prize: s.lotteryPrize, guide: s.lotteryGuide };
+}
+
+function spins_() {
+  var sh = SpreadsheetApp.getActive().getSheetByName(SPIN_SHEET);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, SPIN_HEADERS.length).getValues().filter(function (r) { return r[0]; }).map(function (r) {
+    return { id: String(r[0]), name: String(r[1]), win: String(r[2]) === '당첨', code: String(r[3]),
+      at: r[4] instanceof Date ? Utilities.formatDate(r[4], TZ, 'yyyy-MM-dd HH:mm') : String(r[4]) };
+  });
+}
+
+function winnersLeft_(s, spins) { return s.lotteryWinners - spins.filter(function (x) { return x.win; }).length; }
+function lotteryOpen_(s, spins) { return !!s.lotteryOn && winnersLeft_(s, spins) > 0; }
+function nameKey_(name) { return String(name).replace(/\s+/g, '').toLowerCase(); }
+
 function cleanPlaces_(list) {
   if (!Array.isArray(list)) return [];
   return list.slice(0, LIMIT.places).map(function (p) {
@@ -144,7 +198,7 @@ function adminLoad(token) {
   requireAdmin_(token);
   var counts = {};
   answers_().forEach(function (a) { counts[a.qid] = (counts[a.qid] || 0) + 1; });
-  return { settings: settings_(), questions: questions_(), counts: counts, limit: LIMIT };
+  return { settings: settings_(), questions: questions_(), counts: counts, limit: LIMIT, spins: spins_() };
 }
 
 function adminSave(token, data) {
@@ -166,6 +220,13 @@ function adminSave(token, data) {
     cur.title = clean_(s.title, 60) || DEFAULT_SETTINGS.title;
     cur.intro = String(s.intro || '').trim().slice(0, 1000);
     cur.open = !!s.open; cur.shareOn = !!s.shareOn; cur.shareNames = !!s.shareNames;
+    if ('lotteryOn' in s) {
+      cur.lotteryOn = !!s.lotteryOn;
+      cur.lotteryWinners = Math.min(100, Math.max(0, Math.floor(Number(s.lotteryWinners)) || 0));
+      cur.lotteryExpected = Math.min(1000, Math.max(1, Math.floor(Number(s.lotteryExpected)) || 1));
+      cur.lotteryPrize = clean_(s.lotteryPrize, 60);
+      cur.lotteryGuide = clean_(s.lotteryGuide, 200) || DEFAULT_SETTINGS.lotteryGuide;
+    }
     if (cur.shareOn && !cur.shareKey) cur.shareKey = newKey_();
     saveSettings_(cur);
   });
@@ -183,6 +244,13 @@ function adminDeleteResponse(token, id) {
   requireAdmin_(token);
   withLock_(function () { var sh = answerSheet_(); deleteRows_(sh, rowsOf_(sh, String(id))); });
   return { ok: true };
+}
+
+/** 룰렛 기록을 지운다. 그 이름으로 다시 돌릴 수 있게 되고, 당첨이었다면 당첨 자리도 다시 생긴다. */
+function adminDeleteSpin(token, id) {
+  requireAdmin_(token);
+  withLock_(function () { var sh = ensureSheet_(SPIN_SHEET, SPIN_HEADERS); deleteRows_(sh, rowsOf_(sh, String(id))); });
+  return spins_();
 }
 
 // ------------------------------------------------------------------ 결과
@@ -219,7 +287,8 @@ function loadResults(auth) {
 
 function settings_() {
   var raw = PropertiesService.getScriptProperties().getProperty('SETTINGS'), out = {}, saved = raw ? JSON.parse(raw) : {};
-  Object.keys(DEFAULT_SETTINGS).forEach(function (k) { out[k] = k in saved ? saved[k] : DEFAULT_SETTINGS[k]; });
+  var local = typeof LOCAL_SETTINGS === 'object' ? LOCAL_SETTINGS : {};
+  Object.keys(DEFAULT_SETTINGS).forEach(function (k) { out[k] = k in saved ? saved[k] : k in local ? local[k] : DEFAULT_SETTINGS[k]; });
   return out;
 }
 

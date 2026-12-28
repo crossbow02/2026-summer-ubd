@@ -35,11 +35,32 @@ function render() {
     h('div', { class: 'row', style: 'justify-content:space-between;margin:28px 0 12px' }, h('h2', { style: 'margin:0' }, '질문 ' + D.questions.length + '개')),
     h('div', { class: 'stack' }, D.questions.map(qCard)),
     h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn grow', type: 'button', onclick: function () { add('text'); } }, '글 질문 추가'), h('button', { class: 'btn grow', type: 'button', onclick: function () { add('place'); } }, '장소 질문 추가')),
-    h('div', { class: 'card stack', style: 'margin-top:28px' }, h('h3', {}, '내년 구역장님께 결과 공유하기'),
+    lotteryCard(s),
+    h('div', { class: 'card stack', style: 'margin-top:12px' }, h('h3', {}, '내년 구역장님께 결과 공유하기'),
       check('공유 링크로 결과 보기', '링크를 받은 사람은 비밀번호 없이 결과를 볼 수 있습니다.', s, 'shareOn'), check('작성자 이름 보이기', '끄면 공유 화면에서 이름이 빠집니다. 답변 안에 적힌 이름은 그대로 보입니다.', s, 'shareNames'),
       s.shareOn && s.shareKey && !dirty && h('div', { class: 'row wrapx' }, h('button', { class: 'btn sm main', type: 'button', onclick: function () { copyText(share, '공유 링크를 복사했습니다.'); } }, '공유 링크 복사'),
         h('button', { class: 'btn sm', type: 'button', onclick: function () { if (confirm('새 링크를 만들면 이미 보낸 링크는 열리지 않습니다. 만들까요?')) call('adminResetShare', token).then(function (n) { D.settings = n; render(); toast('새 링크를 만들었습니다.'); }).catch(fail); } }, '링크 새로 만들기'))),
     h('div', { class: 'save' }, saveBtn));
+}
+function lotteryCard(s) {
+  function field(key, label, type, hint) {
+    var id = 'f_' + key;
+    return h('div', { class: 'grow' }, h('label', { class: 'f', for: id }, label), h('input', { type: 'text', id: id, inputmode: type === 'number' ? 'numeric' : null, maxlength: type === 'number' ? 4 : 200, placeholder: hint, value: String(s[key]),
+      oninput: function (e) { s[key] = e.target.value; touch(); } }));
+  }
+  var won = D.spins.filter(function (x) { return x.win; }).length;
+  return h('div', { class: 'card stack', style: 'margin-top:28px' }, h('h3', {}, '상품 룰렛'),
+    check('룰렛 열기', '이름을 적고 모든 질문에 답한 분만 한 번 돌릴 수 있습니다.', s, 'lotteryOn'),
+    h('div', { class: 'row' }, field('lotteryWinners', '당첨 인원', 'number'), field('lotteryExpected', '예상 도전 인원', 'number')),
+    h('p', { class: 'small muted' }, '예상 인원이 모두 돌리면 당첨 인원이 정확히 채워집니다. 도전하는 분이 더 적을 것 같으면 예상 인원을 줄여 주세요. 당첨이 다 나오면 룰렛은 닫힙니다.'),
+    field('lotteryPrize', '상품 이름 (선택)', 'text', '예) 커피 쿠폰'), field('lotteryGuide', '당첨 안내', 'text'),
+    h('p', {}, h('b', {}, '도전 ' + D.spins.length + '명 · 당첨 ' + won + '명')),
+    D.spins.map(function (x) {
+      return h('div', { class: 'row', style: 'border-top:1px solid var(--line);padding-top:8px' }, h('div', { class: 'grow' }, x.name, ' ', x.win ? h('span', { class: 'pill' }, '당첨 ' + x.code) : h('span', { class: 'small muted' }, '꽝'), h('div', { class: 'small muted' }, x.at)),
+        h('button', { class: 'btn sm danger', type: 'button', onclick: function () {
+          if (confirm(x.name + '님의 룰렛 기록을 지울까요?\n이 이름으로 다시 돌릴 수 있게 됩니다.' + (x.win ? ' 당첨도 취소됩니다.' : ''))) call('adminDeleteSpin', token, x.id).then(function (list) { D.spins = list; var y = window.scrollY; render(); window.scrollTo(0, y); }).catch(fail);
+        } }, '지우기'));
+    }));
 }
 function add(type) {
   D.questions.push({ id: '', title: '', help: '', type: type, tags: [], active: true, required: false }); touch(); render();

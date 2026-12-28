@@ -2,3 +2,4 @@
 .clasp.json
 .deployment_id
 Deployment.gs
+Local.gs
