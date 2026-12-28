@@ -15,6 +15,7 @@ var ANSWER_SHEET = '답변';
 var QUESTION_HEADERS = ['질문ID', '질문', '도움말', '유형', '태그', '표시', '필수'];
 var ANSWER_HEADERS = ['응답ID', '이름', '질문ID', '질문', '답변', '데이터(수정 금지)', '제출일시'];
 var LIMIT = { name: 20, text: 3000, places: 10, placeName: 80, address: 150, note: 300, tags: 20, tag: 20, questions: 40, title: 200, help: 300 };
+var ANONYMOUS = '무기명';
 var SESSION_SECONDS = 21600;
 
 var DEFAULT_SETTINGS = {
@@ -71,7 +72,8 @@ function submitResponse(payload) {
   if (!settings_().open) throw new Error('지금은 답변을 받지 않습니다.');
   var id = String(payload.id || '');
   if (!/^[a-z0-9]{20,40}$/.test(id)) throw new Error('잘못된 요청입니다. 페이지를 새로고침해 주세요.');
-  var name = clean_(payload.name, LIMIT.name);
+  // 무기명은 화면에서 응답ID를 버리므로 제출한 뒤에는 고칠 수 없다
+  var name = payload.anonymous === true ? ANONYMOUS : clean_(payload.name, LIMIT.name);
   if (!name) throw new Error('이름을 입력해 주세요.');
   var answers = payload.answers || {}, at = now_(), rows = [], missing = '';
   questions_().forEach(function (q) {

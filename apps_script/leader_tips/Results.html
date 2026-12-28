@@ -66,7 +66,7 @@ function byQuestion() {
 function byPerson() {
   return D.people.map(function (p, w) {
     return h('section', { class: 'sec' }, h('div', { class: 'row', style: 'margin-bottom:12px' }, h('h2', { class: 'grow', style: 'margin:0' }, p.name || (w + 1) + '번째 답변', p.at && h('span', { class: 'small muted', style: 'font-weight:400;margin-left:8px' }, p.at)),
-      D.admin && h('button', { class: 'btn sm danger noprint', type: 'button', onclick: function () { if (confirm(p.name + '님의 답변을 모두 지울까요? 되돌릴 수 없습니다.')) call('adminDeleteResponse', token, p.id).then(function () { toast('지웠습니다.'); load(); }).catch(function (e) { e.message === 'LOGIN' ? login() : toast(e.message); }); } }, '지우기')),
+      D.admin && h('button', { class: 'btn sm danger noprint', type: 'button', onclick: function () { if (confirm(p.name + ' (' + p.at + ') 답변을 모두 지울까요? 되돌릴 수 없습니다.')) call('adminDeleteResponse', token, p.id).then(function () { toast('지웠습니다.'); load(); }).catch(function (e) { e.message === 'LOGIN' ? login() : toast(e.message); }); } }, '지우기')),
       h('div', { class: 'card stack' }, D.questions.map(function (q) {
         var a = of(q).filter(function (x) { return x.who === w; })[0]; if (!a) return null;
         return h('div', {}, h('p', { class: 'small muted' }, q.title), Array.isArray(a.data) ? a.data.map(function (x) { return h('p', {}, line(x)); }) : h('p', { class: 'pre' }, a.data));

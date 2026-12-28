@@ -28,9 +28,9 @@ function newId() {
   var a = new Uint8Array(16); crypto.getRandomValues(a);
   return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
 }
-var st = { id: saved.id || newId(), name: saved.name || '', answers: saved.answers || {}, sent: !!saved.sent, step: -1 };
+var st = { id: saved.id || newId(), name: saved.name || '', anon: !!saved.anon, answers: saved.answers || {}, sent: !!saved.sent, step: -1 };
 var canSave = true, typed = ''; // typed: 장소 칸에 적었지만 아직 추가하지 않은 글자
-function save() { canSave = store.set('localStorage', KEY, { id: st.id, name: st.name, answers: st.answers, sent: st.sent }); }
+function save() { canSave = store.set('localStorage', KEY, { id: st.id, name: st.name, anon: st.anon, answers: st.answers, sent: st.sent }); }
 function answered(q) { var a = st.answers[q.id]; return q.type === 'place' ? !!(a && a.length) : !!(typeof a === 'string' && a.trim()); }
 function placesOf(q) { if (!Array.isArray(st.answers[q.id])) st.answers[q.id] = []; return st.answers[q.id]; }
 function firstMissing() { return QS.findIndex(function (q) { return q.required && !answered(q); }); }
@@ -46,21 +46,26 @@ function render() {
 
 function intro() {
   var name = h('input', { type: 'text', id: 'name', maxlength: BOOT.limit.name, autocomplete: 'name', placeholder: '예) 홍길동', value: st.name });
+  var anon = h('input', { type: 'checkbox', checked: st.anon, onchange: showAnon });
+  var nameBox = h('div', {}, h('label', { class: 'f', for: 'name' }, '작성하시는 분 이름'), name);
+  var anonNote = h('p', { class: 'small', role: 'status', style: 'background:var(--soft);border-radius:10px;padding:10px 12px' }, '무기명으로 제출하면 누가 썼는지 남지 않습니다. 대신 제출한 뒤에는 답변을 고칠 수 없습니다.');
+  function showAnon() { nameBox.hidden = anon.checked; anonNote.hidden = !anon.checked; }
+  showAnon();
   var again = st.sent || QS.some(answered);
   fill(app, h('form', { class: 'wrap page', onsubmit: function (e) {
     e.preventDefault();
     var v = name.value.trim();
-    if (!v) { toast('이름을 적어 주세요.'); name.focus(); return; }
-    st.name = v; save(); go(0);
+    if (!v && !anon.checked) { toast('이름을 적거나 ‘이름 없이 쓰기’를 골라 주세요.'); name.focus(); return; }
+    st.anon = anon.checked; st.name = st.anon ? '' : v; save(); go(0);
   } },
     h('div', { class: 'body stack', style: 'padding-top:11vh' },
       h('h1', {}, BOOT.title), h('p', { class: 'pre' }, BOOT.intro),
-      h('div', { style: 'margin-top:28px' }, h('label', { class: 'f', for: 'name' }, '작성하시는 분 이름'), name),
+      h('div', { class: 'stack', style: 'margin-top:28px' }, nameBox, h('label', { class: 'chk' }, anon, h('span', {}, '이름 없이 쓰기 (무기명)')), anonNote),
       h('p', { class: 'small muted' }, '질문은 ' + QS.length + '개이고, ' + (QS.some(function (q) { return q.required; }) ? '‘필수’ 표시가 없는 질문은 건너뛰셔도 됩니다.' : '쓰고 싶은 것만 답하셔도 됩니다.') + ' 구역원의 이름이나 개인 사정은 빼고 적어 주세요.'),
       again && h('p', { class: 'small' }, h('span', { class: 'pill' }, st.sent ? '이미 제출하셨어요. 고쳐서 다시 제출하실 수 있습니다.' : '쓰시던 답변이 남아 있어요. 이어서 쓰실 수 있습니다.')),
       again && h('button', { class: 'btn link sm', type: 'button', onclick: function () {
         if (!confirm('이 휴대폰에 남은 답변을 비우고 새로 쓸까요?' + (st.sent ? '\n이미 제출한 답변은 그대로 남습니다.' : ''))) return;
-        st = { id: newId(), name: '', answers: {}, sent: false, step: -1 }; save(); render();
+        st = { id: newId(), name: '', anon: false, answers: {}, sent: false, step: -1 }; save(); render();
       } }, '다른 분이 새로 작성하기')),
     h('div', { class: 'foot' }, h('button', { class: 'btn main', type: 'submit' }, again ? '이어서 쓰기' : '시작하기'))));
 }
@@ -132,11 +137,17 @@ function review() {
     var miss = firstMissing();
     if (miss >= 0) { go(miss); toast('이 질문은 꼭 답해 주세요.'); return; }
     btn.disabled = true; btn.textContent = '보내는 중…';
-    call('submitResponse', { id: st.id, name: st.name, answers: st.answers }).then(function () { st.sent = true; save(); done(); })
+    call('submitResponse', { id: st.id, name: st.name, anonymous: st.anon, answers: st.answers }).then(function () {
+      var anon = st.anon;
+      if (anon) st = { id: newId(), name: '', anon: false, answers: {}, sent: false, step: -1 }; // 휴대폰에도 답변을 남기지 않는다
+      else st.sent = true;
+      save(); done(anon);
+    })
       .catch(function (e) { toast(/오류|네트워크|network|server/i.test(e.message) || !e.message ? '보내지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.' : e.message); btn.disabled = false; btn.textContent = '제출하기'; });
   } }, '제출하기');
   fill(app, h('div', { class: 'wrap page' }, h('div', { class: 'body', style: 'padding-top:26px' },
-    h('h2', {}, n ? st.name + '님, 이대로 보낼까요?' : '아직 적은 답변이 없어요'), h('p', { class: 'small muted', style: 'margin-bottom:14px' }, QS.length + '개 중 ' + n + '개에 답하셨어요.'),
+    h('h2', {}, n ? (st.anon ? '' : st.name + '님, ') + '이대로 보낼까요?' : '아직 적은 답변이 없어요'), h('p', { class: 'small muted', style: 'margin-bottom:14px' }, QS.length + '개 중 ' + n + '개에 답하셨어요.'),
+    st.anon && h('p', { class: 'small', style: 'background:var(--soft);border-radius:10px;padding:10px 12px;margin-bottom:14px' }, h('b', {}, '무기명으로 제출합니다. '), '제출한 뒤에는 고칠 수 없으니 한 번 더 확인해 주세요.'),
     QS.map(function (q, i) {
       var a = st.answers[q.id];
       return h('div', { class: 'review' }, h('div', { class: 'row', style: 'align-items:flex-start' }, h('div', { class: 'grow small muted' }, (i + 1) + '. ' + q.title, must(q)), h('button', { class: 'btn link sm', type: 'button', style: 'margin-top:-8px', 'aria-label': (i + 1) + '번 고치기', onclick: function () { go(i); } }, answered(q) ? '고치기' : '쓰기')),
@@ -144,9 +155,9 @@ function review() {
     })), h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: function () { go(QS.length - 1); } }, '이전'), btn)));
 }
 
-function done() {
+function done(anon) {
   fill(app, h('div', { class: 'wrap stack', style: 'padding-top:20vh;text-align:center' }, h('h1', {}, '잘 받았습니다. 감사합니다!'), h('p', { class: 'muted' }, '나눠 주신 이야기는 내년 구역장님들께 큰 힘이 될 거예요.'),
-    h('div', {}, h('button', { class: 'btn', type: 'button', onclick: function () { go(QS.length); } }, '답변 고치기'))));
+    anon ? h('p', { class: 'small muted' }, '무기명으로 제출되어 답변을 고칠 수 없습니다.') : h('div', {}, h('button', { class: 'btn', type: 'button', onclick: function () { go(QS.length); } }, '답변 고치기'))));
   window.scrollTo(0, 0);
 }
 render();
