@@ -54,29 +54,41 @@ function render() {
 }
 
 function intro() {
+  var again = st.sent || QS.some(answered);
   var name = h('input', { type: 'text', id: 'name', maxlength: BOOT.limit.name, autocomplete: 'name', placeholder: '예) 홍길동', value: st.name });
   var anon = h('input', { type: 'checkbox', checked: st.anon, onchange: showAnon });
   var nameBox = h('div', {}, h('label', { class: 'f', for: 'name' }, '작성하시는 분 이름'), name);
   var anonNote = h('p', { class: 'small', role: 'status', style: 'background:var(--soft);border-radius:10px;padding:10px 12px' }, '무기명으로 제출하면 누가 썼는지 남지 않습니다. 대신 제출한 뒤에는 답변을 고칠 수 없습니다.');
-  function showAnon() { nameBox.hidden = anon.checked; anonNote.hidden = !anon.checked; }
+  var taken = h('div', { class: 'small', role: 'alert', hidden: true, style: 'background:#fdeceb;color:#8c2a23;border-radius:10px;padding:10px 12px' });
+  name.addEventListener('input', function () { taken.hidden = true; });
+  var startBtn = h('button', { class: 'btn main', type: 'submit' }, again ? '이어서 쓰기' : '시작하기');
+  function showAnon() { taken.hidden = true; nameBox.hidden = anon.checked; anonNote.hidden = !anon.checked; }
   showAnon();
-  var again = st.sent || QS.some(answered);
   fill(app, h('form', { class: 'wrap page', onsubmit: function (e) {
     e.preventDefault();
     var v = name.value.trim();
     if (!v && !anon.checked) { toast('이름을 적거나 ‘이름 없이 쓰기’를 골라 주세요.'); name.focus(); return; }
-    st.anon = anon.checked; st.name = st.anon ? '' : v; save(); go(0);
+    function start() { st.anon = anon.checked; st.name = st.anon ? '' : v; save(); go(0); }
+    if (anon.checked) return start();
+    var label = startBtn.textContent;
+    startBtn.disabled = true; startBtn.textContent = '확인하는 중…'; taken.hidden = true;
+    call('checkName', st.id, v).then(function (r) {
+      if (!r.taken) return start();
+      startBtn.disabled = false; startBtn.textContent = label;
+      fill(taken, h('b', {}, '이미 제출하셨습니다.'), h('div', {}, v + '님 이름으로 받은 답변이 있어요. 답변을 고치시려면 제출하셨던 휴대폰에서 이 링크를 다시 열어 주세요.'));
+      taken.hidden = false; name.focus();
+    }).catch(function () { startBtn.disabled = false; startBtn.textContent = label; toast('연결이 잠시 끊겼습니다. 다시 눌러 주세요.'); });
   } },
     h('div', { class: 'body stack', style: 'padding-top:11vh' },
       h('h1', {}, BOOT.title), h('p', { class: 'pre' }, BOOT.intro),
-      h('div', { class: 'stack', style: 'margin-top:28px' }, nameBox, h('label', { class: 'chk' }, anon, h('span', {}, '이름 없이 쓰기 (무기명)')), anonNote),
+      h('div', { class: 'stack', style: 'margin-top:28px' }, nameBox, taken, h('label', { class: 'chk' }, anon, h('span', {}, '이름 없이 쓰기 (무기명)')), anonNote),
       h('p', { class: 'small muted' }, '질문은 ' + QS.length + '개이고, ' + (QS.some(function (q) { return q.required; }) ? '‘필수’ 표시가 없는 질문은 건너뛰셔도 됩니다.' : '쓰고 싶은 것만 답하셔도 됩니다.') + ' 구역원의 이름이나 개인 사정은 빼고 적어 주세요.'),
       again && h('p', { class: 'small' }, h('span', { class: 'pill' }, st.sent ? '이미 제출하셨어요. 고쳐서 다시 제출하실 수 있습니다.' : '쓰시던 답변이 남아 있어요. 이어서 쓰실 수 있습니다.')),
       again && h('button', { class: 'btn link sm', type: 'button', onclick: function () {
         if (!confirm('이 휴대폰에 남은 답변을 비우고 새로 쓸까요?' + (st.sent ? '\n이미 제출한 답변은 그대로 남습니다.' : ''))) return;
         st = { id: newId(), name: '', anon: false, answers: {}, sent: false, step: -1 }; save(); render();
       } }, '다른 분이 새로 작성하기')),
-    h('div', { class: 'foot' }, h('button', { class: 'btn main', type: 'submit' }, again ? '이어서 쓰기' : '시작하기'))));
+    h('div', { class: 'foot' }, startBtn)));
 }
 
 function question(q) {

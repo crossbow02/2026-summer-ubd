@@ -71,6 +71,22 @@ function include_(name) {
 
 // ------------------------------------------------------------------ 구역장: 제출
 
+/** 시작 화면에서 이름을 확인한다. 같은 이름의 답변이 이미 있으면 taken: true */
+function checkName(id, name) {
+  return { taken: nameTaken_(String(id || ''), clean_(name, LIMIT.name)) };
+}
+
+/** 다른 응답이 같은 이름으로 제출돼 있는지. 본인 응답(같은 응답ID, 같은 이름)을 고치는 것은 막지 않는다. */
+function nameTaken_(id, name) {
+  var key = nameKey_(name), mine = false, others = false;
+  if (!key || key === ANONYMOUS) return false;
+  answers_().forEach(function (a) {
+    if (nameKey_(a.name) !== key) return;
+    if (a.id === id) mine = true; else others = true;
+  });
+  return others && !mine;
+}
+
 function submitResponse(payload) {
   payload = payload || {};
   if (!settings_().open) throw new Error('지금은 답변을 받지 않습니다.');
@@ -97,6 +113,7 @@ function submitResponse(payload) {
   if (missing) throw new Error('꼭 답해 주셔야 하는 질문이 남았습니다: ' + missing);
   if (!rows.length) throw new Error('답변을 하나 이상 적어 주세요.');
   withLock_(function () {
+    if (nameTaken_(id, name)) throw new Error('이미 제출하셨습니다. (' + name + '님)');
     var sh = answerSheet_(), old = rowsOf_(sh, id);
     // 새 답변을 먼저 적고 예전 답변을 지워, 중간에 실패해도 답변이 사라지지 않게 한다
     ensureRows_(sh, sh.getLastRow() + rows.length);
