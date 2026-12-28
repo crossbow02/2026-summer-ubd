@@ -40,7 +40,18 @@ function render() {
       check('공유 링크로 결과 보기', '링크를 받은 사람은 비밀번호 없이 결과를 볼 수 있습니다.', s, 'shareOn'), check('작성자 이름 보이기', '끄면 공유 화면에서 이름이 빠집니다. 답변 안에 적힌 이름은 그대로 보입니다.', s, 'shareNames'),
       s.shareOn && s.shareKey && !dirty && h('div', { class: 'row wrapx' }, h('button', { class: 'btn sm main', type: 'button', onclick: function () { copyText(share, '공유 링크를 복사했습니다.'); } }, '공유 링크 복사'),
         h('button', { class: 'btn sm', type: 'button', onclick: function () { if (confirm('새 링크를 만들면 이미 보낸 링크는 열리지 않습니다. 만들까요?')) call('adminResetShare', token).then(function (n) { D.settings = n; render(); toast('새 링크를 만들었습니다.'); }).catch(fail); } }, '링크 새로 만들기'))),
+    h('div', { class: 'card stack', style: 'margin-top:28px' }, h('h3', {}, '입력값 초기화'),
+      h('p', { class: 'small muted' }, '받은 답변과 룰렛 기록을 모두 비웁니다. 질문과 설정은 그대로 남습니다. 비운 내용은 구글시트에 백업 탭으로 옮겨 둡니다.'),
+      h('p', {}, '지금 답변 ' + D.people + '명 · 룰렛 ' + D.spins.length + '명'),
+      h('button', { class: 'btn danger', type: 'button', disabled: !D.people && !D.spins.length, onclick: reset }, '답변·룰렛 모두 초기화')),
     h('div', { class: 'save' }, saveBtn));
+}
+function reset() {
+  if (dirty) return toast('고치던 내용을 먼저 저장해 주세요.');
+  var word = prompt('답변 ' + D.people + '명과 룰렛 기록 ' + D.spins.length + '명을 모두 비웁니다.\n계속하려면 초기화 라고 적어 주세요.');
+  if (word === null) return;
+  if (word.trim() !== '초기화') return toast('‘초기화’라고 적지 않아 그대로 두었습니다.');
+  call('adminReset', token, '초기화').then(function (d) { D = d; var y = window.scrollY; render(); window.scrollTo(0, y); toast('모두 초기화했습니다.'); }).catch(fail);
 }
 function lotteryCard(s) {
   function field(key, label, type, hint) {

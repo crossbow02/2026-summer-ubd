@@ -24,6 +24,7 @@ var DEFAULT_SETTINGS = {
   title: '구역장 섬김 나눔',
   intro: '한 해 동안 구역을 섬겨 주셔서 감사합니다.\n나눠 주신 경험은 정리해서 내년 구역장님들께 전해 드리려고 합니다.',
   open: true, shareOn: false, shareNames: true, shareKey: '',
+  epoch: '', // 초기화할 때마다 바뀐다. 휴대폰에 남은 '제출함·룰렛 돌림' 표시를 지우는 데 쓴다
   // 룰렛: lotteryExpected명이 도전할 때까지 lotteryWinners명이 모두 나오도록 확률을 맞춘다
   lotteryOn: true, lotteryWinners: 3, lotteryExpected: 12, lotteryPrize: '', lotteryGuide: '이 화면을 캡처해서 담당자에게 보내 주세요.'
 };
@@ -53,7 +54,7 @@ function doGet(e) {
     file = 'Results'; title += ' · 결과'; boot = { key: String(p.k || '') };
   } else {
     boot = {
-      title: settings.title, intro: settings.intro, open: settings.open, limit: LIMIT, lottery: lotteryOpen_(settings, spins_()),
+      title: settings.title, intro: settings.intro, open: settings.open, limit: LIMIT, epoch: settings.epoch, lottery: lotteryOpen_(settings, spins_()),
       questions: questions_().filter(function (q) { return q.active; })
     };
   }
@@ -210,9 +211,9 @@ function requireAdmin_(token) {
 
 function adminLoad(token) {
   requireAdmin_(token);
-  var counts = {};
-  answers_().forEach(function (a) { counts[a.qid] = (counts[a.qid] || 0) + 1; });
-  return { settings: settings_(), questions: questions_(), counts: counts, limit: LIMIT, spins: spins_() };
+  var counts = {}, ids = {};
+  answers_().forEach(function (a) { counts[a.qid] = (counts[a.qid] || 0) + 1; ids[a.id] = true; });
+  return { settings: settings_(), questions: questions_(), counts: counts, limit: LIMIT, spins: spins_(), people: Object.keys(ids).length };
 }
 
 function adminSave(token, data) {
@@ -258,6 +259,23 @@ function adminDeleteResponse(token, id) {
   requireAdmin_(token);
   withLock_(function () { var sh = answerSheet_(); deleteRows_(sh, rowsOf_(sh, String(id))); });
   return { ok: true };
+}
+
+/** 받은 답변과 룰렛 기록을 비운다. 되살릴 수 있게 지우지 않고 탭 이름을 바꿔 백업으로 남긴다. 질문과 설정은 그대로다. */
+function adminReset(token, word) {
+  requireAdmin_(token);
+  if (word !== '초기화') throw new Error('확인 문구가 맞지 않습니다.');
+  withLock_(function () {
+    var ss = SpreadsheetApp.getActive(), stamp = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HHmmss');
+    [ANSWER_SHEET, SPIN_SHEET].forEach(function (name) {
+      var sh = ss.getSheetByName(name);
+      if (sh && sh.getLastRow() > 1) sh.setName(name + ' 백업 ' + stamp);
+    });
+    ensureSheet_(ANSWER_SHEET, ANSWER_HEADERS);
+    ensureSheet_(SPIN_SHEET, SPIN_HEADERS);
+    var s = settings_(); s.epoch = newKey_().slice(0, 8); saveSettings_(s);
+  });
+  return adminLoad(token);
 }
 
 /** 룰렛 기록을 지운다. 그 이름으로 다시 돌릴 수 있게 되고, 당첨이었다면 당첨 자리도 다시 생긴다. */

@@ -2,8 +2,9 @@
 // Apps Script 기능을 흉내 내어 Code.gs를 그대로 실행한다. 데이터는 메모리에만 있고 끄면 사라진다. 배포에는 올라가지 않는다.
 const http = require('http'), fs = require('fs'), vm = require('vm'), crypto = require('crypto'), path = require('path');
 const PORT = process.env.PORT || 5071, sheets = {}, props = {}, cache = {};
-function Sheet() { this.rows = []; this.max = 1000; }
+function Sheet(name) { this.name = name; this.rows = []; this.max = 1000; }
 Sheet.prototype = {
+  setName(n) { delete sheets[this.name]; sheets[this.name = n] = this; },
   getLastRow() { let n = this.rows.length; while (n && !(this.rows[n - 1] || []).some(v => v !== '' && v !== undefined)) n--; return n; },
   getMaxRows() { return this.max; }, insertRowsAfter(_, n) { this.max += n; }, setFrozenRows() {}, deleteRow(r) { this.rows.splice(r - 1, 1); this.max--; },
   getRange(r, c, nr = 1, nc = 1) {
@@ -15,7 +16,7 @@ Sheet.prototype = {
     return range;
   }
 };
-const ss = { getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = new Sheet()) };
+const ss = { getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = new Sheet(n)) };
 const ctx = vm.createContext({ console, encodeURIComponent,
   SpreadsheetApp: { getActive: () => ss, flush() {}, getUi() { throw new Error('시트 안에서만 실행할 수 있습니다.'); } },
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] ?? null, setProperty: (k, v) => (props[k] = v), setProperties: o => Object.assign(props, o) }) },
