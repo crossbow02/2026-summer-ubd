@@ -1,0 +1,67 @@
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script>
+var $ = function (s) { return document.querySelector(s); };
+/** h('div', {class:'x', onclick:fn}, 자식...) — 글자는 항상 텍스트로 넣어 태그로 해석되지 않는다 */
+function h(tag, props) {
+  var el = document.createElement(tag);
+  Object.keys(props || {}).forEach(function (k) {
+    var v = props[k];
+    if (v === null || v === undefined || v === false) return;
+    if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
+    else if (k === 'value' || k === 'checked' || k === 'disabled') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  });
+  Array.prototype.slice.call(arguments, 2).forEach(function add(c) {
+    if (Array.isArray(c)) c.forEach(add);
+    else if (c !== null && c !== undefined && c !== false) el.appendChild(c.nodeType ? c : document.createTextNode(String(c)));
+  });
+  return el;
+}
+function fill(el) {
+  el.textContent = '';
+  Array.prototype.slice.call(arguments, 1).forEach(function add(c) { if (Array.isArray(c)) c.forEach(add); else if (c) el.appendChild(c); });
+}
+function call(name) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  return new Promise(function (ok, no) {
+    var run = google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) {
+      no(new Error(String((e && e.message) || e).replace(/^(Uncaught )?Error:\s*/, '')));
+    });
+    run[name].apply(run, args);
+  });
+}
+var toastTimer;
+function toast(msg) {
+  var t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2800);
+}
+function copyText(text, msg) {
+  function old() {
+    var ta = h('textarea', { value: text, style: 'position:fixed;top:0;left:0;opacity:0' });
+    document.body.appendChild(ta); ta.select();
+    var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+    ta.remove(); toast(ok ? msg : '복사하지 못했습니다. 직접 선택해서 복사해 주세요.');
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { toast(msg); }, old);
+  else old();
+}
+function mapUrl(p) {
+  var area = (p.address || '').split(' ').slice(0, 3).join(' ');
+  return 'https://map.naver.com/p/search/' + encodeURIComponent((p.name + ' ' + area).trim());
+}
+var store = {
+  get: function (area, k) { try { return JSON.parse(window[area].getItem(k)); } catch (e) { return null; } },
+  set: function (area, k, v) { try { window[area].setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+};
+/** 관리자 비밀번호 화면. 로그인되면 done(token) */
+function loginView(root, title, done) {
+  var pw = h('input', { type: 'password', id: 'pw', autocomplete: 'current-password' }), btn = h('button', { class: 'btn main', type: 'submit', style: 'width:100%' }, '들어가기');
+  var err = h('p', { class: 'small', role: 'alert', style: 'color:var(--danger)' });
+  fill(root, h('form', { class: 'card stack', style: 'max-width:380px;margin:12vh auto 0', onsubmit: function (e) {
+    e.preventDefault(); btn.disabled = true; err.textContent = '';
+    call('adminLogin', pw.value).then(function (r) { store.set('sessionStorage', 'tips_admin', r.token); done(r.token); })
+      .catch(function (x) { err.textContent = x.message; btn.disabled = false; });
+  } }, h('h2', {}, title), h('div', {}, h('label', { class: 'f', for: 'pw' }, '관리자 비밀번호'), pw), err, btn));
+  pw.focus();
+}
+</script>
