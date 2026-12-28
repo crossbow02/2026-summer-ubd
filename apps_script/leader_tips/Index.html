@@ -16,10 +16,10 @@
 textarea.big { min-height:190px; }
 .review { border-top:1px solid var(--line); padding:14px 0; }
 .wheelbox { position:relative; width:min(290px,78vw); aspect-ratio:1; margin:26px auto 22px; }
-.wheel { width:100%; height:100%; border-radius:50%; border:8px solid #17523d; position:relative; overflow:hidden; background:conic-gradient(from -22.5deg,#f3b63f 0 45deg,#fff 0 90deg,#cfe6da 0 135deg,#fff 0 180deg,#f3b63f 0 225deg,#fff 0 270deg,#cfe6da 0 315deg,#fff 0); }
+.wheel { width:100%; height:100%; border-radius:50%; border:8px solid #17523d; position:relative; overflow:hidden; background:conic-gradient(from -22.5deg,#f3b63f 0 45deg,#fff 0 90deg,#cfe6da 0 135deg,#fff 0 180deg,#cfe6da 0 225deg,#fff 0 270deg,#cfe6da 0 315deg,#fff 0); }
 .wheel span { position:absolute; inset:0; text-align:center; padding-top:9%; font-weight:700; font-size:15px; }
 .pointer { position:absolute; top:-14px; left:50%; transform:translateX(-50%); z-index:2; border:15px solid transparent; border-top:26px solid var(--danger); border-bottom:0; }
-.event { background:#fff6df; border:3px solid #f3b63f; border-radius:18px; padding:20px 18px; animation:pop .6s .5s cubic-bezier(.2,1.6,.4,1) both; }
+.event { animation:pop .6s .2s cubic-bezier(.2,1.6,.4,1) both; }
 @keyframes pop { from { opacity:0; transform:scale(.6); } }
 @media (prefers-reduced-motion:reduce) { .event { animation:none; } }
 .prize { background:#fff; border:3px solid #f3b63f; border-radius:18px; padding:24px 18px; }
@@ -150,7 +150,8 @@ function review() {
       var anon = st.anon;
       if (anon) st = { id: newId(), name: '', anon: false, answers: {}, sent: false, step: -1 }; // 휴대폰에도 답변을 남기지 않는다
       else st.sent = true;
-      save(); done(anon);
+      save();
+      if (!anon && BOOT.lottery && !st.spun) roulette(); else done(anon);
     })
       .catch(function (e) { toast(/오류|네트워크|network|server/i.test(e.message) || !e.message ? '보내지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.' : e.message); btn.disabled = false; btn.textContent = '제출하기'; });
   } }, '제출하기');
@@ -165,11 +166,9 @@ function review() {
 }
 
 function done(anon) {
-  var edit = h('button', { class: 'btn', type: 'button', onclick: function () { go(QS.length); } }, '답변 고치기'), missing = QS.filter(function (q) { return !answered(q); }).length, game = null;
+  var edit = h('button', { class: 'btn', type: 'button', onclick: function () { go(QS.length); } }, '답변 고치기'), game = null;
   if (!anon && st.spun) game = h('button', { class: 'btn main', type: 'button', onclick: roulette }, '룰렛 결과 다시 보기');
-  else if (!anon && BOOT.lottery) game = h('div', { class: 'event stack' }, h('p', { class: 'small', style: 'font-weight:700' }, '서프라이즈~ 🎉'), h('h2', { style: 'font-size:27px' }, '스페셜 이벤트!!'),
-    h('p', {}, missing ? '남은 질문 ' + missing + '개까지 모두 답하시면 상품이 걸린 룰렛을 돌릴 수 있어요!' : '정성껏 답해 주신 분께 드리는 깜짝 선물! 상품이 걸린 룰렛에 도전해 보세요.'), h('p', { class: 'small muted' }, '한 분이 한 번만 돌릴 수 있어요.'),
-    h('button', { class: 'btn main', type: 'button', style: 'width:100%', onclick: missing ? function () { go(QS.findIndex(function (q) { return !answered(q); })); } : roulette }, missing ? '남은 질문 답하기' : '룰렛 돌리러 가기'));
+  else if (!anon && BOOT.lottery) game = h('button', { class: 'btn main', type: 'button', onclick: roulette }, '스페셜 이벤트 룰렛 돌리기');
   fill(app, h('div', { class: 'wrap stack', style: 'padding-top:12vh;text-align:center' }, h('h1', {}, '잘 받았습니다. 감사합니다!'), h('p', { class: 'muted' }, '나눠 주신 이야기는 내년 구역장님들께 큰 힘이 될 거예요.'),
     game && h('div', { style: 'margin:24px 0' }, game),
     anon ? h('p', { class: 'small muted' }, '무기명으로 제출되어 답변을 고칠 수 없습니다.') : h('div', {}, edit)));
@@ -177,7 +176,7 @@ function done(anon) {
 }
 
 function roulette() {
-  var labels = ['당첨', '다음 기회에', '아쉬워요', '다음 기회에', '당첨', '다음 기회에', '아쉬워요', '다음 기회에'];
+  var labels = ['당첨', '다음 기회에', '아쉬워요', '다음 기회에', '아쉬워요', '다음 기회에', '아쉬워요', '다음 기회에'];
   var wheel = h('div', { class: 'wheel', 'aria-hidden': 'true' }, labels.map(function (t, i) { return h('span', { style: 'transform:rotate(' + i * 45 + 'deg)' }, t); }));
   var btn = h('button', { class: 'btn main', type: 'button', style: 'width:100%', onclick: spin }, '돌리기');
   function spin() {
@@ -192,12 +191,12 @@ function roulette() {
       wheel.style.transform = 'rotate(' + (360 * 6 - at * 45 + (Math.random() * 30 - 15)) + 'deg)';
       setTimeout(function () { result(r); }, still ? 600 : 5000);
     }).catch(function (e) {
-      if (/이미|무기명|모든 질문|지금은|먼저/.test(e.message)) return note('룰렛을 돌릴 수 없어요', e.message);
+      if (/이미|무기명|지금은|먼저/.test(e.message)) return note('룰렛을 돌릴 수 없어요', e.message);
       toast('연결이 잠시 끊겼습니다. 다시 눌러 주세요.'); btn.disabled = false; btn.textContent = '돌리기';
     });
   }
   function back() { return h('div', { style: 'margin-top:22px' }, h('button', { class: 'btn', type: 'button', onclick: function () { done(false); } }, '돌아가기')); }
-  function show() { fill(app, h('div', { class: 'wrap', style: 'padding-top:7vh;text-align:center' }, Array.prototype.slice.call(arguments))); window.scrollTo(0, 0); }
+  function show() { fill(app, h('div', { class: 'wrap', style: 'padding-top:4vh;text-align:center' }, Array.prototype.slice.call(arguments))); window.scrollTo(0, 0); }
   function note(title, text) { show(h('h1', { style: 'margin-top:12vh' }, title), h('p', { class: 'muted' }, text), back()); }
   function result(r) {
     if (!r.win) return note('아쉽지만 다음 기회에!', r.name + '님, 정성껏 답해 주셔서 감사합니다.');
@@ -206,7 +205,8 @@ function roulette() {
       h('p', { class: 'small muted' }, '확인번호 ' + r.code + ' · ' + r.at)), back());
   }
   if (st.spun) return spin();
-  show(h('h1', {}, '상품 룰렛'), h('p', { class: 'muted' }, st.name + '님, 한 번만 돌릴 수 있어요.'), h('div', { class: 'wheelbox' }, h('div', { class: 'pointer' }), wheel), btn);
+  show(h('p', { class: 'muted' }, '답변 잘 받았습니다. 감사합니다!'), h('div', { class: 'event', style: 'margin-top:18px' }, h('p', { style: 'font-weight:700' }, '서프라이즈~ 🎉'), h('h1', { style: 'font-size:32px;margin:2px 0 8px' }, '스페셜 이벤트!!'),
+    h('p', {}, st.name + '님, 룰렛을 돌려 상품에 도전하세요!'), h('p', { class: 'small muted' }, '한 분이 한 번만 돌릴 수 있어요.')), h('div', { class: 'wheelbox' }, h('div', { class: 'pointer' }), wheel), btn);
 }
 render();
 </script>
