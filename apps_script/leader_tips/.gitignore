@@ -1,0 +1,5 @@
+# 공개 저장소에 설문 주소와 시트 ID가 올라가지 않게 한다. deploy.sh가 만드는 파일이라 다른 컴퓨터에서 배포하려면 직접 복사해야 한다.
+.clasp.json
+.deployment_id
+Deployment.gs
+Local.gs

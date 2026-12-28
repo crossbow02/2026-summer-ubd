@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<base target="_top">
+<meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow">
+<?!= include_('Style') ?>
+<style>.q { scroll-margin-top:80px; } .q.off { opacity:.62; } .save { position:sticky; bottom:0; background:var(--bg); padding:12px 0 calc(12px + env(safe-area-inset-bottom)); } select { width:auto; }</style>
+</head>
+<body>
+<main id="app" class="wrap"></main>
+<?!= include_('Shared') ?>
+<script>
+var BOOT = <?!= boot ?>, app = $('#app'), token = store.get('sessionStorage', 'tips_admin'), D, dirty = false, saveBtn;
+function fail(e) { if (e.message === 'LOGIN') { token = null; if (dirty) return relogin(); login(); } else toast(e.message); }
+function login() { loginView(app, '질문 관리', function (t) { token = t; load(); }); }
+function relogin() { // 고치던 내용을 잃지 않고 다시 로그인
+  loginView(app, '로그인이 만료됐어요. 고치던 내용은 그대로 있습니다.', function (t) { token = t; render(); });
+}
+function load() { fill(app, h('p', { class: 'muted' }, '불러오는 중…')); call('adminLoad', token).then(function (d) { D = d; dirty = false; render(); }).catch(function (e) { fail(e); }); }
+function touch() { dirty = true; if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '저장하기'; } }
+function check(label, hint, obj, key, after) {
+  return h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!obj[key], onchange: function (e) { obj[key] = e.target.checked; touch(); if (after) after(); } }), h('span', {}, label, hint && h('span', { class: 'small muted', style: 'display:block' }, hint)));
+}
+function render() {
+  var s = D.settings, results = BOOT.url + '?p=results', share = results + '&k=' + s.shareKey;
+  saveBtn = h('button', { class: 'btn main', type: 'button', style: 'width:100%', disabled: !dirty, onclick: save }, dirty ? '저장하기' : '저장됨');
+  fill(app,
+    h('div', { class: 'row wrapx', style: 'justify-content:space-between;margin-bottom:16px' }, h('h1', { style: 'margin:0' }, '질문 관리'), h('a', { class: 'btn sm', href: results }, '결과 보기')),
+    h('div', { class: 'card stack' }, h('h3', {}, '구역장님께 보낼 주소'), h('p', { class: 'small muted' }, BOOT.url), h('div', { class: 'row' }, h('button', { class: 'btn sm main', type: 'button', onclick: function () { copyText(BOOT.url, '주소를 복사했습니다.'); } }, '주소 복사'), h('a', { class: 'btn sm', href: BOOT.url, target: '_blank' }, '열어 보기')),
+      check('답변 받기', '끄면 작성 화면에 마감 안내가 나옵니다.', s, 'open')),
+    h('div', { class: 'card stack', style: 'margin-top:12px' }, h('h3', {}, '첫 화면'),
+      h('div', {}, h('label', { class: 'f', for: 'title' }, '제목'), h('input', { type: 'text', id: 'title', maxlength: 60, value: s.title, oninput: function (e) { s.title = e.target.value; touch(); } })),
+      h('div', {}, h('label', { class: 'f', for: 'intro' }, '인사말'), h('textarea', { id: 'intro', rows: 4, maxlength: 1000, value: s.intro, oninput: function (e) { s.intro = e.target.value; touch(); } }))),
+    h('div', { class: 'row', style: 'justify-content:space-between;margin:28px 0 12px' }, h('h2', { style: 'margin:0' }, '질문 ' + D.questions.length + '개')),
+    h('div', { class: 'stack' }, D.questions.map(qCard)),
+    h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn grow', type: 'button', onclick: function () { add('text'); } }, '글 질문 추가'), h('button', { class: 'btn grow', type: 'button', onclick: function () { add('place'); } }, '장소 질문 추가')),
+    lotteryCard(s),
+    h('div', { class: 'card stack', style: 'margin-top:12px' }, h('h3', {}, '내년 구역장님께 결과 공유하기'),
+      check('공유 링크로 결과 보기', '링크를 받은 사람은 비밀번호 없이 결과를 볼 수 있습니다.', s, 'shareOn'), check('작성자 이름 보이기', '끄면 공유 화면에서 이름이 빠집니다. 답변 안에 적힌 이름은 그대로 보입니다.', s, 'shareNames'),
+      s.shareOn && s.shareKey && !dirty && h('div', { class: 'row wrapx' }, h('button', { class: 'btn sm main', type: 'button', onclick: function () { copyText(share, '공유 링크를 복사했습니다.'); } }, '공유 링크 복사'),
+        h('button', { class: 'btn sm', type: 'button', onclick: function () { if (confirm('새 링크를 만들면 이미 보낸 링크는 열리지 않습니다. 만들까요?')) call('adminResetShare', token).then(function (n) { D.settings = n; render(); toast('새 링크를 만들었습니다.'); }).catch(fail); } }, '링크 새로 만들기'))),
+    h('div', { class: 'save' }, saveBtn));
+}
+function lotteryCard(s) {
+  function field(key, label, type, hint) {
+    var id = 'f_' + key;
+    return h('div', { class: 'grow' }, h('label', { class: 'f', for: id }, label), h('input', { type: 'text', id: id, inputmode: type === 'number' ? 'numeric' : null, maxlength: type === 'number' ? 4 : 200, placeholder: hint, value: String(s[key]),
+      oninput: function (e) { s[key] = e.target.value; touch(); } }));
+  }
+  var won = D.spins.filter(function (x) { return x.win; }).length;
+  return h('div', { class: 'card stack', style: 'margin-top:28px' }, h('h3', {}, '상품 룰렛'),
+    check('룰렛 열기', '이름을 적고 모든 질문에 답한 분만 한 번 돌릴 수 있습니다.', s, 'lotteryOn'),
+    h('div', { class: 'row' }, field('lotteryWinners', '당첨 인원', 'number'), field('lotteryExpected', '예상 도전 인원', 'number')),
+    h('p', { class: 'small muted' }, '예상 인원이 모두 돌리면 당첨 인원이 정확히 채워집니다. 도전하는 분이 더 적을 것 같으면 예상 인원을 줄여 주세요. 당첨이 다 나오면 룰렛은 닫힙니다.'),
+    field('lotteryPrize', '상품 이름 (선택)', 'text', '예) 커피 쿠폰'), field('lotteryGuide', '당첨 안내', 'text'),
+    h('p', {}, h('b', {}, '도전 ' + D.spins.length + '명 · 당첨 ' + won + '명')),
+    D.spins.map(function (x) {
+      return h('div', { class: 'row', style: 'border-top:1px solid var(--line);padding-top:8px' }, h('div', { class: 'grow' }, x.name, ' ', x.win ? h('span', { class: 'pill' }, '당첨 ' + x.code) : h('span', { class: 'small muted' }, '꽝'), h('div', { class: 'small muted' }, x.at)),
+        h('button', { class: 'btn sm danger', type: 'button', onclick: function () {
+          if (confirm(x.name + '님의 룰렛 기록을 지울까요?\n이 이름으로 다시 돌릴 수 있게 됩니다.' + (x.win ? ' 당첨도 취소됩니다.' : ''))) call('adminDeleteSpin', token, x.id).then(function (list) { D.spins = list; var y = window.scrollY; render(); window.scrollTo(0, y); }).catch(fail);
+        } }, '지우기'));
+    }));
+}
+function add(type) {
+  D.questions.push({ id: '', title: '', help: '', type: type, tags: [], active: true, required: false }); touch(); render();
+  var c = document.querySelectorAll('.q'); c = c[c.length - 1]; c.scrollIntoView({ block: 'center' }); c.querySelector('textarea').focus();
+}
+function move(i, d) { var q = D.questions.splice(i, 1)[0]; D.questions.splice(i + d, 0, q); touch(); render(); document.querySelectorAll('.q')[i + d].scrollIntoView({ block: 'nearest' }); }
+function qCard(q, i) {
+  var n = D.counts[q.id] || 0;
+  return h('div', { class: 'card stack q' + (q.active ? '' : ' off') },
+    h('div', { class: 'row' }, h('h3', { class: 'grow' }, (i + 1) + '번', n > 0 && h('span', { class: 'pill', style: 'margin-left:8px;font-weight:400' }, '답변 ' + n + '개')),
+      h('button', { class: 'btn sm', type: 'button', 'aria-label': (i + 1) + '번 위로', disabled: i === 0, onclick: function () { move(i, -1); } }, '↑'), h('button', { class: 'btn sm', type: 'button', 'aria-label': (i + 1) + '번 아래로', disabled: i === D.questions.length - 1, onclick: function () { move(i, 1); } }, '↓')),
+    h('textarea', { rows: 2, maxlength: D.limit.title, 'aria-label': '질문 내용', placeholder: '질문을 적어 주세요', value: q.title, oninput: function (e) { q.title = e.target.value; touch(); } }),
+    h('input', { type: 'text', maxlength: D.limit.help, 'aria-label': '도움말', placeholder: '도움말 (선택)', value: q.help, oninput: function (e) { q.help = e.target.value; touch(); } }),
+    q.type === 'place' && tagEditor(q),
+    check('꼭 답해야 하는 질문 (필수)', '', q, 'required'),
+    h('div', { class: 'row wrapx' }, h('select', { 'aria-label': '답변 방식', disabled: n > 0, onchange: function (e) { q.type = e.target.value; touch(); render(); } }, [['text', '글로 답하기'], ['place', '장소 추천 + 태그']].map(function (o) { return h('option', { value: o[0], selected: q.type === o[0] }, o[1]); })),
+      h('span', { class: 'grow' }), h('button', { class: 'btn sm', type: 'button', onclick: function () { q.active = !q.active; touch(); render(); } }, q.active ? '숨기기' : '다시 보이기'),
+      h('button', { class: 'btn sm danger', type: 'button', onclick: function () { if (!q.title || confirm('이 질문을 지울까요?' + (n ? '\n이미 받은 답변 ' + n + '개는 결과에 남습니다.' : ''))) { D.questions.splice(i, 1); touch(); render(); } } }, '지우기')));
+}
+function tagEditor(q) {
+  var box = h('input', { type: 'text', maxlength: D.limit.tag, placeholder: '새 태그', 'aria-label': '새 태그' });
+  return h('form', { onsubmit: function (e) {
+    e.preventDefault(); var v = box.value.replace(/[#,]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!v || q.tags.indexOf(v) >= 0) return;
+    if (q.tags.length >= D.limit.tags) return toast('태그는 ' + D.limit.tags + '개까지 넣을 수 있습니다.');
+    q.tags.push(v); touch(); var next = tagEditor(q); e.target.replaceWith(next); next.querySelector('input').focus();
+  } }, h('div', { class: 'tags', style: 'margin-bottom:8px' }, q.tags.map(function (t) {
+    return h('button', { class: 'tag', type: 'button', 'aria-label': t + ' 태그 빼기', onclick: function (e) { q.tags.splice(q.tags.indexOf(t), 1); touch(); e.target.closest('form').replaceWith(tagEditor(q)); } }, '#' + t + '  ×');
+  })), h('div', { class: 'row' }, h('div', { class: 'grow' }, box), h('button', { class: 'btn sm', type: 'submit' }, '태그 추가')));
+}
+function save() {
+  var bad = D.questions.findIndex(function (q) { return !q.title.trim(); });
+  if (bad >= 0) { var c = document.querySelectorAll('.q')[bad]; c.scrollIntoView({ block: 'center' }); c.querySelector('textarea').focus(); return toast((bad + 1) + '번 질문이 비어 있습니다.'); }
+  saveBtn.disabled = true; saveBtn.textContent = '저장하는 중…';
+  call('adminSave', token, { settings: D.settings, questions: D.questions }).then(function (d) { D = d; dirty = false; var y = window.scrollY; render(); window.scrollTo(0, y); toast('저장했습니다.'); })
+    .catch(function (e) { touch(); fail(e); });
+}
+window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+if (token) load(); else login();
+</script>
+</body>
+</html>

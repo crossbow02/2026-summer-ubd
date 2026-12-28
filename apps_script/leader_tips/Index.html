@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<base target="_top">
+<meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow">
+<?!= include_('Style') ?>
+<style>
+.page { min-height:100vh; min-height:100dvh; display:flex; flex-direction:column; }
+.bar { position:sticky; top:0; z-index:5; background:var(--bg); padding:14px 0 10px; }
+.track { height:6px; border-radius:9px; background:#d5dfda; overflow:hidden; } .track i { display:block; height:100%; background:var(--accent); transition:width .25s; }
+.body { flex:1; padding:14px 0 20px; }
+.foot { position:sticky; bottom:0; z-index:5; background:var(--bg); padding:10px 0 calc(12px + env(safe-area-inset-bottom)); display:flex; gap:10px; }
+.foot .main { flex:1; }
+.wrap.page { padding-top:0; padding-bottom:0; }
+textarea.big { min-height:190px; }
+.review { border-top:1px solid var(--line); padding:14px 0; }
+.wheelbox { position:relative; width:min(290px,78vw); aspect-ratio:1; margin:26px auto 22px; }
+.wheel { width:100%; height:100%; border-radius:50%; border:8px solid #17523d; position:relative; overflow:hidden; background:conic-gradient(from -22.5deg,#f3b63f 0 45deg,#fff 0 90deg,#cfe6da 0 135deg,#fff 0 180deg,#f3b63f 0 225deg,#fff 0 270deg,#cfe6da 0 315deg,#fff 0); }
+.wheel span { position:absolute; inset:0; text-align:center; padding-top:9%; font-weight:700; font-size:15px; }
+.pointer { position:absolute; top:-14px; left:50%; transform:translateX(-50%); z-index:2; border:15px solid transparent; border-top:26px solid var(--danger); border-bottom:0; }
+.prize { background:#fff; border:3px solid #f3b63f; border-radius:18px; padding:24px 18px; }
+.prize h1 { font-size:34px; margin-bottom:6px; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<?!= include_('Shared') ?>
+<script>
+var BOOT = <?!= boot ?>;
+var QS = BOOT.questions, KEY = 'leader_tips_v1', app = $('#app');
+var saved = store.get('localStorage', KEY) || {};
+function newId() {
+  var a = new Uint8Array(16); crypto.getRandomValues(a);
+  return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+}
+var st = { id: saved.id || newId(), name: saved.name || '', anon: !!saved.anon, answers: saved.answers || {}, sent: !!saved.sent, spun: !!saved.spun, step: -1 };
+var canSave = true, typed = ''; // typed: 장소 칸에 적었지만 아직 추가하지 않은 글자
+function save() { canSave = store.set('localStorage', KEY, { id: st.id, name: st.name, anon: st.anon, answers: st.answers, sent: st.sent, spun: st.spun }); }
+function answered(q) { var a = st.answers[q.id]; return q.type === 'place' ? !!(a && a.length) : !!(typeof a === 'string' && a.trim()); }
+function placesOf(q) { if (!Array.isArray(st.answers[q.id])) st.answers[q.id] = []; return st.answers[q.id]; }
+function firstMissing() { return QS.findIndex(function (q) { return q.required && !answered(q); }); }
+function must(q) { return q.required && h('span', { class: 'pill', style: 'margin-left:6px;font-weight:600;white-space:nowrap' }, '필수'); }
+function go(step) { st.step = step; typed = ''; render(); window.scrollTo(0, 0); }
+
+function render() {
+  if (!BOOT.open) return fill(app, h('div', { class: 'wrap' }, h('div', { class: 'card stack', style: 'margin-top:14vh' }, h('h1', {}, BOOT.title), h('p', {}, '지금은 답변을 받지 않습니다. 마음 써 주셔서 감사합니다.'))));
+  if (st.step < 0) return intro();
+  if (st.step >= QS.length) return review();
+  question(QS[st.step]);
+}
+
+function intro() {
+  var name = h('input', { type: 'text', id: 'name', maxlength: BOOT.limit.name, autocomplete: 'name', placeholder: '예) 홍길동', value: st.name });
+  var anon = h('input', { type: 'checkbox', checked: st.anon, onchange: showAnon });
+  var nameBox = h('div', {}, h('label', { class: 'f', for: 'name' }, '작성하시는 분 이름'), name);
+  var anonNote = h('p', { class: 'small', role: 'status', style: 'background:var(--soft);border-radius:10px;padding:10px 12px' }, '무기명으로 제출하면 누가 썼는지 남지 않습니다. 대신 제출한 뒤에는 답변을 고칠 수 없' + (BOOT.lottery ? '고, 상품 룰렛에도 참여할 수 없습니다.' : '습니다.'));
+  function showAnon() { nameBox.hidden = anon.checked; anonNote.hidden = !anon.checked; }
+  showAnon();
+  var again = st.sent || QS.some(answered);
+  fill(app, h('form', { class: 'wrap page', onsubmit: function (e) {
+    e.preventDefault();
+    var v = name.value.trim();
+    if (!v && !anon.checked) { toast('이름을 적거나 ‘이름 없이 쓰기’를 골라 주세요.'); name.focus(); return; }
+    st.anon = anon.checked; st.name = st.anon ? '' : v; save(); go(0);
+  } },
+    h('div', { class: 'body stack', style: 'padding-top:11vh' },
+      h('h1', {}, BOOT.title), h('p', { class: 'pre' }, BOOT.intro),
+      h('div', { class: 'stack', style: 'margin-top:28px' }, nameBox, h('label', { class: 'chk' }, anon, h('span', {}, '이름 없이 쓰기 (무기명)')), anonNote),
+      h('p', { class: 'small muted' }, '질문은 ' + QS.length + '개이고, ' + (QS.some(function (q) { return q.required; }) ? '‘필수’ 표시가 없는 질문은 건너뛰셔도 됩니다.' : '쓰고 싶은 것만 답하셔도 됩니다.') + ' 구역원의 이름이나 개인 사정은 빼고 적어 주세요.'),
+      BOOT.lottery && !st.spun && h('p', { class: 'small' }, h('b', {}, '🎁 상품 룰렛 '), '이름을 적고 모든 질문에 답하시면 제출한 뒤 한 번 돌릴 수 있어요.'),
+      again && h('p', { class: 'small' }, h('span', { class: 'pill' }, st.sent ? '이미 제출하셨어요. 고쳐서 다시 제출하실 수 있습니다.' : '쓰시던 답변이 남아 있어요. 이어서 쓰실 수 있습니다.')),
+      again && h('button', { class: 'btn link sm', type: 'button', onclick: function () {
+        if (!confirm('이 휴대폰에 남은 답변을 비우고 새로 쓸까요?' + (st.sent ? '\n이미 제출한 답변은 그대로 남습니다.' : ''))) return;
+        st = { id: newId(), name: '', anon: false, answers: {}, sent: false, step: -1 }; save(); render();
+      } }, '다른 분이 새로 작성하기')),
+    h('div', { class: 'foot' }, h('button', { class: 'btn main', type: 'submit' }, again ? '이어서 쓰기' : '시작하기'))));
+}
+
+function question(q) {
+  var next = h('button', { class: 'btn main', type: 'button', onclick: function () { if (q.type === 'place') addTyped(q);
+    if (q.required && !answered(q)) { toast('이 질문은 꼭 답해 주세요.'); var f = $('.body textarea, .body input'); if (f) f.focus(); return; }
+    go(st.step + 1);
+  } });
+  function label() { next.textContent = q.required || answered(q) || typed.trim() ? '다음' : '건너뛰기'; }
+  label();
+  fill(app, h('div', { class: 'wrap page' },
+    h('div', { class: 'bar' }, h('div', { class: 'row small muted', style: 'justify-content:space-between;margin-bottom:7px' },
+      h('span', {}, (st.step + 1) + ' / ' + QS.length), h('span', {}, canSave ? '자동으로 저장돼요' : '이 브라우저에서는 임시 저장이 안 돼요')),
+      h('div', { class: 'track' }, h('i', { style: 'width:' + Math.round((st.step + 1) / QS.length * 100) + '%' }))),
+    h('div', { class: 'body' }, h('h2', { id: 'qt' }, q.title, must(q)), q.help && h('p', { class: 'muted small' }, q.help),
+      h('div', { style: 'margin-top:18px' }, q.type === 'place' ? placeEditor(q, label) : textEditor(q, label))),
+    h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: function () { if (q.type === 'place') addTyped(q); go(st.step - 1); } }, '이전'), next)));
+}
+
+function textEditor(q, changed) {
+  return h('textarea', { class: 'big', 'aria-labelledby': 'qt', maxlength: BOOT.limit.text, placeholder: '편하게 적어 주세요', value: st.answers[q.id] || '',
+    oninput: function (e) { st.answers[q.id] = e.target.value; save(); changed(); } });
+}
+
+function addPlace(q, p) {
+  var list = placesOf(q);
+  if (list.length >= BOOT.limit.places) { toast('장소는 ' + BOOT.limit.places + '곳까지 적을 수 있어요.'); return false; }
+  if (list.some(function (x) { return x.name === p.name && x.address === p.address; })) { toast('이미 추가한 장소예요.'); return false; }
+  list.push({ name: p.name, address: p.address || '', tags: [], note: '' }); save(); return true;
+}
+function addTyped(q) { var v = typed.trim(); typed = ''; if (v) addPlace(q, { name: v, address: '' }); }
+
+function placeEditor(q, changed) {
+  var cards = h('div', { class: 'stack' });
+  var box = h('input', { type: 'text', id: 'place', enterkeyhint: 'done', maxlength: BOOT.limit.placeName, autocomplete: 'off',
+    placeholder: '예) 천천동 ○○갈비', oninput: function () { typed = box.value; changed(); } });
+  function add() {
+    var name = box.value.replace(/\s+/g, ' ').trim();
+    if (!name) { box.focus(); return; }
+    if (!addPlace(q, { name: name, address: '' })) return;
+    typed = ''; box.value = ''; drawCards(); changed();
+    cards.lastChild.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  function drawCards() {
+    fill(cards, placesOf(q).map(function (p, i) {
+      return h('div', { class: 'card stack' },
+        h('div', { class: 'row', style: 'align-items:flex-start' }, h('div', { class: 'grow' }, h('h3', {}, p.name), p.address && h('p', { class: 'small muted' }, p.address), h('a', { class: 'small', href: mapUrl(p), target: '_blank', rel: 'noopener' }, '네이버 지도에서 보기')),
+          h('button', { class: 'btn sm danger', type: 'button', 'aria-label': p.name + ' 빼기', onclick: function () { placesOf(q).splice(i, 1); save(); drawCards(); changed(); } }, '빼기')),
+        q.tags.length > 0 && h('div', {}, h('p', { class: 'small muted', style: 'margin-bottom:8px' }, '어떤 점이 좋았나요? 여러 개 고르셔도 돼요.'),
+          h('div', { class: 'tags' }, q.tags.map(function (t) {
+            return h('button', { class: 'tag', type: 'button', 'aria-pressed': String(p.tags.indexOf(t) >= 0), onclick: function (e) {
+              var at = p.tags.indexOf(t); if (at < 0) p.tags.push(t); else p.tags.splice(at, 1);
+              e.currentTarget.setAttribute('aria-pressed', String(at < 0)); save();
+            } }, '#' + t);
+          }))),
+        h('input', { type: 'text', 'aria-label': p.name + ' 한마디', maxlength: BOOT.limit.note, placeholder: '한마디 (선택) 예) 룸 예약하면 좋아요', value: p.note, oninput: function (e) { p.note = e.target.value; save(); } }));
+    }));
+  }
+  drawCards();
+  return h('div', { class: 'stack' }, cards, h('form', { onsubmit: function (e) { e.preventDefault(); add(); } },
+    h('label', { class: 'f', for: 'place' }, '상호나 주소'),
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, box), h('button', { class: 'btn', type: 'submit' }, '추가'))));
+}
+
+function review() {
+  var n = QS.filter(answered).length;
+  var btn = h('button', { class: 'btn main', type: 'button', disabled: !n, onclick: function () {
+    var miss = firstMissing();
+    if (miss >= 0) { go(miss); toast('이 질문은 꼭 답해 주세요.'); return; }
+    btn.disabled = true; btn.textContent = '보내는 중…';
+    call('submitResponse', { id: st.id, name: st.name, anonymous: st.anon, answers: st.answers }).then(function () {
+      var anon = st.anon;
+      if (anon) st = { id: newId(), name: '', anon: false, answers: {}, sent: false, step: -1 }; // 휴대폰에도 답변을 남기지 않는다
+      else st.sent = true;
+      save(); done(anon);
+    })
+      .catch(function (e) { toast(/오류|네트워크|network|server/i.test(e.message) || !e.message ? '보내지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.' : e.message); btn.disabled = false; btn.textContent = '제출하기'; });
+  } }, '제출하기');
+  fill(app, h('div', { class: 'wrap page' }, h('div', { class: 'body', style: 'padding-top:26px' },
+    h('h2', {}, n ? (st.anon ? '' : st.name + '님, ') + '이대로 보낼까요?' : '아직 적은 답변이 없어요'), h('p', { class: 'small muted', style: 'margin-bottom:14px' }, QS.length + '개 중 ' + n + '개에 답하셨어요.'),
+    st.anon && h('p', { class: 'small', style: 'background:var(--soft);border-radius:10px;padding:10px 12px;margin-bottom:14px' }, h('b', {}, '무기명으로 제출합니다. '), '제출한 뒤에는 고칠 수 없으니 한 번 더 확인해 주세요.' + (BOOT.lottery ? ' 상품 룰렛에는 참여할 수 없습니다.' : '')),
+    BOOT.lottery && !st.anon && !st.spun && n > 0 && n < QS.length && h('p', { class: 'small', style: 'background:var(--soft);border-radius:10px;padding:10px 12px;margin-bottom:14px' }, '🎁 남은 ' + (QS.length - n) + '개까지 모두 답하시면 상품 룰렛을 돌릴 수 있어요.'),
+    QS.map(function (q, i) {
+      var a = st.answers[q.id];
+      return h('div', { class: 'review' }, h('div', { class: 'row', style: 'align-items:flex-start' }, h('div', { class: 'grow small muted' }, (i + 1) + '. ' + q.title, must(q)), h('button', { class: 'btn link sm', type: 'button', style: 'margin-top:-8px', 'aria-label': (i + 1) + '번 고치기', onclick: function () { go(i); } }, answered(q) ? '고치기' : '쓰기')),
+        !answered(q) ? null : q.type === 'place' ? a.map(function (p) { return h('p', {}, h('b', {}, p.name), p.tags.length > 0 && h('span', { class: 'small muted' }, ' ' + p.tags.map(function (t) { return '#' + t; }).join(' ')), p.note && h('span', {}, ' ' + p.note)); }) : h('p', { class: 'pre' }, a.trim()));
+    })), h('div', { class: 'foot' }, h('button', { class: 'btn', type: 'button', onclick: function () { go(QS.length - 1); } }, '이전'), btn)));
+}
+
+function done(anon) {
+  var edit = h('button', { class: 'btn', type: 'button', onclick: function () { go(QS.length); } }, '답변 고치기'), missing = QS.filter(function (q) { return !answered(q); }).length, game = null;
+  if (!anon && st.spun) game = h('button', { class: 'btn main', type: 'button', onclick: roulette }, '룰렛 결과 다시 보기');
+  else if (!anon && BOOT.lottery && missing) game = h('div', { class: 'card stack' }, h('p', {}, '🎁 모든 질문에 답하시면 상품 룰렛을 돌릴 수 있어요. ' + missing + '개가 남았습니다.'),
+    h('button', { class: 'btn main', type: 'button', onclick: function () { go(QS.findIndex(function (q) { return !answered(q); })); } }, '남은 질문 답하기'));
+  else if (!anon && BOOT.lottery) game = h('div', { class: 'card stack' }, h('p', {}, h('b', {}, '🎁 상품 룰렛에 도전해 보세요!')), h('p', { class: 'small muted' }, '한 분이 한 번만 돌릴 수 있어요.'),
+    h('button', { class: 'btn main', type: 'button', style: 'width:100%', onclick: roulette }, '룰렛 돌리러 가기'));
+  fill(app, h('div', { class: 'wrap stack', style: 'padding-top:16vh;text-align:center' }, h('h1', {}, '잘 받았습니다. 감사합니다!'), h('p', { class: 'muted' }, '나눠 주신 이야기는 내년 구역장님들께 큰 힘이 될 거예요.'),
+    game && h('div', { style: 'margin:24px 0' }, game),
+    anon ? h('p', { class: 'small muted' }, '무기명으로 제출되어 답변을 고칠 수 없습니다.') : h('div', {}, edit)));
+  window.scrollTo(0, 0);
+}
+
+function roulette() {
+  var labels = ['당첨', '다음 기회에', '아쉬워요', '다음 기회에', '당첨', '다음 기회에', '아쉬워요', '다음 기회에'];
+  var wheel = h('div', { class: 'wheel', 'aria-hidden': 'true' }, labels.map(function (t, i) { return h('span', { style: 'transform:rotate(' + i * 45 + 'deg)' }, t); }));
+  var btn = h('button', { class: 'btn main', type: 'button', style: 'width:100%', onclick: spin }, '돌리기');
+  function spin() {
+    btn.disabled = true; btn.textContent = '두근두근…';
+    call('spinRoulette', st.id).then(function (r) {
+      if (r.closed) { BOOT.lottery = false; return note('준비한 상품이 모두 나갔어요', '아쉽지만 룰렛은 끝났습니다. 정성껏 답해 주셔서 감사합니다.'); }
+      st.spun = true; save();
+      if (r.again) return result(r);
+      var spots = labels.map(function (t, i) { return i; }).filter(function (i) { return (labels[i] === '당첨') === r.win; });
+      var at = spots[Math.floor(Math.random() * spots.length)], still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      wheel.style.transition = still ? 'none' : 'transform 4.2s cubic-bezier(.12,.75,.12,1)';
+      wheel.style.transform = 'rotate(' + (360 * 6 - at * 45 + (Math.random() * 30 - 15)) + 'deg)';
+      setTimeout(function () { result(r); }, still ? 600 : 5000);
+    }).catch(function (e) {
+      if (/이미|무기명|모든 질문|지금은|먼저/.test(e.message)) return note('룰렛을 돌릴 수 없어요', e.message);
+      toast('연결이 잠시 끊겼습니다. 다시 눌러 주세요.'); btn.disabled = false; btn.textContent = '돌리기';
+    });
+  }
+  function back() { return h('div', { style: 'margin-top:22px' }, h('button', { class: 'btn', type: 'button', onclick: function () { done(false); } }, '돌아가기')); }
+  function show() { fill(app, h('div', { class: 'wrap', style: 'padding-top:7vh;text-align:center' }, Array.prototype.slice.call(arguments))); window.scrollTo(0, 0); }
+  function note(title, text) { show(h('h1', { style: 'margin-top:12vh' }, title), h('p', { class: 'muted' }, text), back()); }
+  function result(r) {
+    if (!r.win) return note('아쉽지만 다음 기회에!', r.name + '님, 정성껏 답해 주셔서 감사합니다.');
+    show(h('div', { class: 'prize' }, h('div', { style: 'font-size:46px;line-height:1.2', 'aria-hidden': 'true' }, '🎉'), h('h1', {}, '당첨!'), h('h2', {}, r.name + '님, 축하합니다'), r.prize && h('p', { style: 'font-weight:700' }, r.prize),
+      h('p', { style: 'margin:16px 0;font-weight:700;background:var(--soft);border-radius:12px;padding:14px' }, r.guide),
+      h('p', { class: 'small muted' }, '확인번호 ' + r.code + ' · ' + r.at)), back());
+  }
+  if (st.spun) return spin();
+  show(h('h1', {}, '상품 룰렛'), h('p', { class: 'muted' }, st.name + '님, 한 번만 돌릴 수 있어요.'), h('div', { class: 'wheelbox' }, h('div', { class: 'pointer' }), wheel), btn);
+}
+render();
+</script>
+</body>
+</html>

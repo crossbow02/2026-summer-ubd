@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<base target="_top">
+<meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow">
+<?!= include_('Style') ?>
+<style>
+.sec { margin-top:34px; } .sec > h2 { margin-bottom:12px; } .a p + .by { margin-top:8px; } .by { font-size:14px; color:var(--muted); }
+.seg { display:inline-flex; background:#dfe8e3; border-radius:12px; padding:4px; } .seg button { font:inherit; font-size:15px; min-height:40px; padding:4px 16px; border:0; border-radius:9px; background:none; color:var(--text); cursor:pointer; } .seg button[aria-pressed=true] { background:#fff; font-weight:600; }
+.note { border-top:1px solid var(--line); padding-top:8px; }
+@media print { .noprint, .toast { display:none !important; } body { background:#fff; } .card { break-inside:avoid; } }
+</style>
+</head>
+<body>
+<main id="app" class="wrap"></main>
+<?!= include_('Shared') ?>
+<script>
+var BOOT = <?!= boot ?>, app = $('#app'), token = store.get('sessionStorage', 'tips_admin'), D, mode = 'q', filter = {};
+function login() { loginView(app, '결과 보기', function (t) { token = t; load(); }); }
+function load() {
+  fill(app, h('p', { class: 'muted' }, '불러오는 중…'));
+  call('loadResults', BOOT.key ? { key: BOOT.key } : { token: token }).then(function (d) { D = d; render(); }).catch(function (e) {
+    if (e.message === 'LOGIN') return login();
+    fill(app, h('div', { class: 'card', style: 'margin-top:12vh' }, e.message === 'CLOSED' ? '지금은 볼 수 없는 링크입니다. 링크를 보내 주신 분께 문의해 주세요.' : e.message));
+  });
+}
+function who(a) { return D.people[a.who].name; }
+function by(a) { return who(a) && h('p', { class: 'by' }, who(a)); }
+function of(q) { return D.answers.filter(function (a) { return a.qid === q.id; }); }
+/** 여러 분이 추천한 같은 장소를 하나로 모은다. 직접 적은 곳은 이름만, 검색한 곳은 이름과 주소로 비교한다. */
+function group(answers) {
+  var map = {}, list = [];
+  answers.forEach(function (a) { (Array.isArray(a.data) ? a.data : []).forEach(function (p) {
+    var name = p.name.replace(/\s+/g, '').toLowerCase(), k = name + '|' + p.address.replace(/\s+/g, '');
+    var g = map[k]; if (!g) { g = map[k] = { name: p.name, address: p.address, by: [], tags: {}, notes: [] }; list.push(g); }
+    if (g.by.indexOf(a.who) < 0) g.by.push(a.who);
+    p.tags.forEach(function (t) { g.tags[t] = (g.tags[t] || 0) + 1; });
+    if (p.note) g.notes.push({ who: a.who, data: p.note });
+  }); });
+  return list.sort(function (a, b) { return b.by.length - a.by.length; });
+}
+function tagList(g) { return Object.keys(g.tags).sort(function (a, b) { return g.tags[b] - g.tags[a]; }); }
+function placeCard(g) {
+  var names = g.by.filter(function (w) { return !g.notes.some(function (n) { return n.who === w; }); }).map(function (i) { return D.people[i].name; }).filter(Boolean).join(', ');
+  return h('div', { class: 'card stack' }, h('div', {}, h('div', { class: 'row' }, h('h3', { class: 'grow' }, g.name), g.by.length > 1 && h('span', { class: 'pill' }, g.by.length + '명 추천')), g.address && h('p', { class: 'small muted' }, g.address)),
+    tagList(g).length > 0 && h('div', { class: 'tags', style: 'gap:6px' }, tagList(g).map(function (t) { return h('span', { class: 'pill' }, '#' + t + (g.tags[t] > 1 ? ' ' + g.tags[t] : '')); })),
+    g.notes.map(function (n) { return h('div', { class: 'note' }, h('p', {}, n.data), by(n)); }),
+    h('div', { class: 'row' }, h('a', { class: 'small grow noprint', href: mapUrl(g), target: '_blank', rel: 'noopener' }, '네이버 지도에서 보기'), names && h('span', { class: 'by' }, names)));
+}
+function byQuestion() {
+  return D.questions.map(function (q, i) {
+    var as = of(q); if (q.removed && !as.length) return null;
+    var body;
+    if (!as.length) body = h('p', { class: 'muted' }, '아직 답변이 없습니다.');
+    else if (q.type === 'place') {
+      var all = group(as), used = {}; all.forEach(function (g) { Object.keys(g.tags).forEach(function (t) { used[t] = (used[t] || 0) + 1; }); });
+      var on = (filter[q.id] || []).filter(function (t) { return used[t]; }), show = all.filter(function (g) { return on.every(function (t) { return g.tags[t]; }); });
+      body = [Object.keys(used).length > 1 && h('div', { class: 'tags noprint', style: 'margin-bottom:12px' }, Object.keys(used).map(function (t) {
+        return h('button', { class: 'tag', type: 'button', 'aria-pressed': String(on.indexOf(t) >= 0), onclick: function () { filter[q.id] = on.indexOf(t) >= 0 ? on.filter(function (x) { return x !== t; }) : on.concat(t); keep(); } }, '#' + t + ' ' + used[t]);
+      })), h('div', { class: 'stack' }, show.map(placeCard)), !show.length && h('p', { class: 'muted' }, '고른 태그가 모두 달린 장소가 없습니다.')];
+    } else body = h('div', { class: 'stack' }, as.map(function (a) { return h('div', { class: 'card a' }, h('p', { class: 'pre' }, a.data), by(a)); }));
+    return h('section', { class: 'sec' }, h('h2', {}, q.removed ? '(지운 질문) ' : (i + 1) + '. ', q.title), body);
+  });
+}
+function byPerson() {
+  return D.people.map(function (p, w) {
+    return h('section', { class: 'sec' }, h('div', { class: 'row', style: 'margin-bottom:12px' }, h('h2', { class: 'grow', style: 'margin:0' }, p.name || (w + 1) + '번째 답변', p.at && h('span', { class: 'small muted', style: 'font-weight:400;margin-left:8px' }, p.at)),
+      D.admin && h('button', { class: 'btn sm danger noprint', type: 'button', onclick: function () { if (confirm(p.name + ' (' + p.at + ') 답변을 모두 지울까요? 되돌릴 수 없습니다.')) call('adminDeleteResponse', token, p.id).then(function () { toast('지웠습니다.'); load(); }).catch(function (e) { e.message === 'LOGIN' ? login() : toast(e.message); }); } }, '지우기')),
+      h('div', { class: 'card stack' }, D.questions.map(function (q) {
+        var a = of(q).filter(function (x) { return x.who === w; })[0]; if (!a) return null;
+        return h('div', {}, h('p', { class: 'small muted' }, q.title), Array.isArray(a.data) ? a.data.map(function (x) { return h('p', {}, line(x)); }) : h('p', { class: 'pre' }, a.data));
+      })));
+  });
+}
+function line(p) { return p.name + (p.address ? ' (' + p.address + ')' : '') + p.tags.map(function (t) { return ' #' + t; }).join('') + (p.note ? ' - ' + p.note : ''); }
+function asText() {
+  var out = ['[' + D.title + ']'];
+  D.questions.forEach(function (q, i) {
+    var as = of(q); if (!as.length) return;
+    out.push('', (q.removed ? '' : (i + 1) + '. ') + q.title);
+    if (q.type === 'place') group(as).forEach(function (g) { out.push('- ' + g.name + (g.address ? ' (' + g.address + ')' : '') + tagList(g).map(function (t) { return ' #' + t; }).join('') + (g.by.length > 1 ? ' [' + g.by.length + '명 추천]' : '')); g.notes.forEach(function (n) { out.push('   · ' + n.data); }); });
+    else as.forEach(function (a) { out.push('- ' + a.data.replace(/\n+/g, '\n  ') + (who(a) ? ' (' + who(a) + ')' : '')); });
+  });
+  return out.join('\n');
+}
+function keep() { var y = window.scrollY; render(); window.scrollTo(0, y); }
+function render() {
+  function seg(m, t) { return h('button', { type: 'button', 'aria-pressed': String(mode === m), onclick: function () { mode = m; keep(); } }, t); }
+  fill(app, h('div', { class: 'row wrapx', style: 'justify-content:space-between' }, h('h1', { style: 'margin:0' }, D.title), D.admin && h('a', { class: 'btn sm noprint', href: BOOT.url + '?p=admin' }, '질문 관리')),
+    h('p', { class: 'muted', style: 'margin:4px 0 16px' }, D.people.length ? D.people.length + '분이 나눠 주셨습니다.' : '아직 들어온 답변이 없습니다.'),
+    D.people.length > 0 && h('div', { class: 'row wrapx noprint' }, h('div', { class: 'seg' }, seg('q', '질문별'), seg('p', '사람별')), h('span', { class: 'grow' }), h('button', { class: 'btn sm', type: 'button', onclick: function () { copyText(asText(), '전체 내용을 복사했습니다.'); } }, '전체 복사')),
+    D.people.length > 0 && (mode === 'q' ? byQuestion() : byPerson()));
+}
+if (BOOT.key || token) load(); else login();
+</script>
+</body>
+</html>
